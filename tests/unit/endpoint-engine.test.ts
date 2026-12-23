@@ -103,6 +103,31 @@ describe('endpoint engines against an OpenAI-compatible server', () => {
 
   const remote = { ...EMPTY_ENDPOINT, baseUrl: BASE, model: 'm', apiKey: 'k' };
 
+  it('sends short clips after Korean as Korean once the server is seen not to detect', async () => {
+    const languages: (string | null)[] = [];
+    let reported: string | undefined = 'auto';
+    server.use(
+      http.post(`${BASE}/audio/transcriptions`, async ({ request }) => {
+        const language = (await request.formData()).get('language') as string | null;
+        languages.push(language);
+        return HttpResponse.json({ text: '네.', language: language ?? reported });
+      }),
+    );
+    const short = new Float32Array(16 * 800);
+    // The engine is rebuilt per job; what was learned must outlive it.
+    const hear = (model: string) =>
+      endpointSpeech({ ...remote, model }).transcribe(short, { language: 'auto', hint: 'ko' });
+    await hear('cohere');
+    await hear('cohere');
+    expect(languages).toEqual([null, 'ko']);
+
+    languages.length = 0;
+    reported = 'ko'; // Whisper detects: never forced
+    await hear('whisper');
+    await hear('whisper');
+    expect(languages).toEqual([null, null]);
+  });
+
   it('transcribes as WAV and retries once in Korean when auto-detect lands elsewhere', async () => {
     const languages: (string | null)[] = [];
     server.use(

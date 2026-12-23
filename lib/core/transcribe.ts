@@ -10,6 +10,12 @@ export const FALLBACK_LANG = 'ko' as const;
 /** Below this, Whisper's language guess is unreliable ("네." heard as English). */
 export const SHORT_CLIP_MS = 2500;
 
+/**
+ * Below this, Cohere Transcribe often hears Korean as another language (measured for SamuGen).
+ * What `shortClipHintMs` should be for a server that doesn't detect the language.
+ */
+export const NO_DETECTION_HINT_MS = 1500;
+
 export interface TranscribeRequest {
   language: Lang | 'auto';
   prompt?: string;
@@ -71,10 +77,16 @@ export async function transcribeWithFallback(
   const firstMs = Math.round(performance.now() - t0);
   if (language !== 'auto' || result.text === '') return { result, firstMs };
   // Servers echo a language they were given, so an assumed one is read off the text too.
-  if (assumed || !result.language) result.language = detectScript(result.text);
-  // Korean was already tried, a draft isn't worth a second call, and text without letters
-  // ("2026") has nothing to correct.
-  if (assumed || partial || !result.language) return { result, firstMs };
+  if (assumed || !result.language) {
+    result.language = detectScript(result.text);
+    // No letters ("2026"): most likely the previous line's language, and nothing to correct.
+    if (!result.language) {
+      if (isAutoLang(hint)) result.language = hint;
+      return { result, firstMs };
+    }
+  }
+  // Korean was already tried, and a draft isn't worth a second call.
+  if (assumed || partial) return { result, firstMs };
 
   // Auto mode is Korean ↔ English only: Nepali, Hindi, Japanese... are retried as Korean.
   const unsupported = !isAutoLang(result.language);

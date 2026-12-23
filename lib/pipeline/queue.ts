@@ -1,6 +1,7 @@
 import type { Engines, TranslateRequest } from '@/lib/engines/types';
 import type { Clip } from '@/lib/audio/vad';
 import { EngineError } from '@/lib/errors';
+import { isAutoLang, langName } from '@/lib/languages';
 import type { SessionState } from '@/lib/session/store';
 import type { TranscriptionResult, TranslationContextItem, Utterance } from '@/lib/types';
 import { Semaphore } from '@/lib/util/concurrency';
@@ -263,7 +264,16 @@ export class PipelineQueue {
         ),
       );
     } catch (err) {
-      if (!job.signal.aborted) this.fail(id, err); // a dropped clip keeps its error
+      if (job.signal.aborted) return; // a dropped clip keeps its error
+      const { source } = mode;
+      const refused = err instanceof EngineError && err.kind === 'bad_request';
+      // A session saved in a direction the menu no longer offers, e.g. Nepali on Cohere.
+      if (refused && source !== 'auto' && !isAutoLang(source)) {
+        const message = `The speech-to-text server refused this clip. It may not support ${langName(source)}; pick another direction in the language menu.`;
+        this.fail(id, new EngineError('bad_request', message));
+      } else {
+        this.fail(id, err);
+      }
       return;
     } finally {
       if (this.jobs.get(id) === job) this.jobs.delete(id);

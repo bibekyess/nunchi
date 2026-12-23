@@ -13,7 +13,8 @@ import {
   summaryLines,
   transcriptChars,
 } from '@/lib/core/summarize';
-import { transcribeWithFallback } from '@/lib/core/transcribe';
+import type { SpeechModel } from '@/lib/core/models';
+import { NO_DETECTION_HINT_MS, transcribeWithFallback } from '@/lib/core/transcribe';
 import { runTranslation } from '@/lib/core/translate';
 import { EngineError } from '@/lib/errors';
 import { endpointFor, endpointProblem, type EndpointConfig } from '@/lib/settings/engine-settings';
@@ -113,7 +114,29 @@ async function status(
   }
 }
 
+/**
+ * Endpoints (URL and model) seen answering without a language, like Cohere Transcribe. The app's
+ * own server has a setting for this; here it is learned from the first auto-detected clip after
+ * the page loads.
+ */
+const noDetection = new Set<string>();
+
+/** The endpoint's speech model, noting whether it reports the language it heard. */
+function watchDetection(speech: SpeechModel, key: string): SpeechModel {
+  return {
+    async transcribe(audio, opts) {
+      const result = await speech.transcribe(audio, opts);
+      if (!opts?.language && result.text) {
+        if (result.language) noDetection.delete(key);
+        else noDetection.add(key);
+      }
+      return result;
+    },
+  };
+}
+
 export function endpointSpeech(config: EndpointConfig): SpeechEngine {
+  const key = `${config.baseUrl}\n${config.model}`;
   return {
     id: 'endpoint',
     needsNetwork: !isLoopback(config.baseUrl),
@@ -122,9 +145,9 @@ export function endpointSpeech(config: EndpointConfig): SpeechEngine {
       withHints(async () => {
         requireComplete(config, 'speech');
         const { result } = await transcribeWithFallback(
-          endpointClient(config, 'speech').speech,
+          watchDetection(endpointClient(config, 'speech').speech, key),
           audio,
-          opts,
+          { ...opts, shortClipHintMs: noDetection.has(key) ? NO_DETECTION_HINT_MS : 0 },
         );
         return result;
       }),

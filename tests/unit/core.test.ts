@@ -188,10 +188,23 @@ describe('transcribeWithFallback', () => {
         ['Is the translation working?', 'en'],
         ['번역 잘 되고 있나요?', 'ko'],
         ['오늘 meeting에서 deployment schedule 얘기했어', 'ko'],
-        ['2026', undefined],
+        ['2026', 'ko'], // no letters: the previous line's language
       ] as const) {
         const { speech, transcribe } = fakeSpeech(result(text, undefined));
         const out = await transcribeWithFallback(speech, wav, { ...auto, hint: 'ko' });
+        expect(out.result.language).toBe(lang);
+        expect(transcribe).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it("gives text without letters the previous line's language, or none", async () => {
+      for (const [hint, lang] of [
+        ['en', 'en'],
+        ['ne', undefined], // the session was switched from a Nepali mode to auto
+        [undefined, undefined],
+      ] as const) {
+        const { speech, transcribe } = fakeSpeech(result('2026.', undefined));
+        const out = await transcribeWithFallback(speech, wav, { ...auto, hint });
         expect(out.result.language).toBe(lang);
         expect(transcribe).toHaveBeenCalledTimes(1);
       }

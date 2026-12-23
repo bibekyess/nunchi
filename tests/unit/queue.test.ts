@@ -219,6 +219,23 @@ describe('PipelineQueue', () => {
     expect(state().byId[id]).toMatchObject({ status: 'done', sourceText: '다시' });
   });
 
+  it('says when the server may not support a saved Nepali session, without retrying', async () => {
+    const transcribe = vi.fn(async (): Promise<TranscriptionResult> => {
+      throw new ApiError(400, 'bad_request', 'The speech-to-text server refused this clip.');
+    });
+    const q = new PipelineQueue(makeDeps({ transcribe }));
+    state().setMode({ source: 'ne', target: 'en' });
+    const nepali = q.enqueue(clip());
+    await flush();
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(state().byId[nepali].error).toContain('may not support Nepali');
+
+    state().setMode({ source: 'ko', target: 'en' });
+    const korean = q.enqueue(clip());
+    await flush();
+    expect(state().byId[korean].error).toBe('The speech-to-text server refused this clip.');
+  });
+
   it('retries every failed line from where it failed', async () => {
     let speechDown = true;
     let llmDown = true;

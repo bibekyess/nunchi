@@ -15,14 +15,17 @@ the answers differ: `language: "auto"`, no segments or scores, no word timings, 
   script is retried once in Korean, then dropped (auto mode only).
 - **Short clips:** with `SPEECH_SHORT_CLIP_HINT_MS=1500`, a clip under 1.5 s after a Korean line is
   sent as Korean. English is never assumed, and longer clips aren't forced: on mixed speech,
-  forced Korean drops the English sentence.
+  forced Korean drops the English sentence. Custom endpoints need no setting: one that answers
+  without a language gets the rule from then on.
+- **No letters** ("2026"): the line takes the previous line's language.
 - **Drafts** start at 1.5 s (was 0.7 s), make one upstream call (`partial=1`), and lose the
   period the model puts on cut-off audio.
 - **Lines end after 800 ms of silence** (was 600 ms): fewer short clips. Devices with saved Audio
   settings keep their own value until reset.
 - **Rejoin is skipped** when a server gives no segments: it has no word timings to split by.
 - **Nepali speech is gone from the language menu:** the model doesn't support it. English → Nepali
-  stays, since only the translation is in Nepali. Saved Nepali sessions still open.
+  stays, since only the translation is in Nepali. Saved Nepali sessions still open;
+  recording in one says the server may not support Nepali, without retrying.
 - **Lost:** glossary terms no longer steer recognition, only translation. The no-speech check
   can't run without scores.
 

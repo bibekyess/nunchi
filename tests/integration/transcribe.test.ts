@@ -212,6 +212,20 @@ describe('POST /api/transcribe', () => {
     spy.mockRestore();
   });
 
+  it('answers 400, not a retryable 502, when the server refuses the language', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    server.use(
+      http.post(`${SPEACHES}/audio/transcriptions`, () =>
+        HttpResponse.text("Unsupported language: 'ne'", { status: 400 }),
+      ),
+    );
+    const res = await POST(request({ audio: wavBlob(), language: 'ne' }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toBe('The speech-to-text server refused this clip.');
+    expect(spy).toHaveBeenCalled(); // the upstream's reason is still logged
+    spy.mockRestore();
+  });
+
   it('logs a client abort as aborted, not as an upstream error', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
