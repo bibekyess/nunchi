@@ -12,7 +12,7 @@ links to the code. Later chapters zoom into each step.
         ▼
  ┌──────────────────────┐   lib/audio/vad.ts
  │ SpeechRecorder (VAD) │   Silero VAD listens to every 32 ms frame:
- │                      │   "speech?" → yes… yes… yes… no (600 ms) → cut!
+ │                      │   "speech?" → yes… yes… yes… no (800 ms) → cut!
  └──────────┬───────────┘
             │  Clip { audio: Float32Array @ 16 kHz, startedAt, durationMs }
             ▼
@@ -76,7 +76,7 @@ links to the code. Later chapters zoom into each step.
 
 The VAD looks at the audio in small frames (512 samples ≈ 32 ms) and gives each a
 probability of being speech. When the probability crosses a threshold, "speech started".
-When it stays low for 600 ms (the `redemptionMs` setting), "speech ended", and the VAD hands
+When it stays low for 800 ms (the `redemptionMs` setting), "speech ended", and the VAD hands
 over all the audio from just before the start to the end as one `Float32Array`.
 `SpeechRecorder.handleSpeechEnd` (`lib/audio/vad.ts:128`) wraps it as a `Clip` and calls
 `onClip`, which the controller wired to `queue.enqueue(clip)`
@@ -177,7 +177,7 @@ Approximate times, on good servers:
 ```
 t=0.0s   speaker starts          VAD: speech start
 t=2.8s   speaker stops
-t=3.4s   600 ms of silence       VAD: speech end → clip → placeholder appears
+t=3.4s   800 ms of silence       VAD: speech end → clip → placeholder appears
 t=3.4s   POST /api/transcribe    (WAV ≈ 90 KB)
 t=4.0s   Korean text appears     Whisper took ~0.5 s
 t=4.0s   POST /api/translate
@@ -185,7 +185,7 @@ t=4.3s   first English word      "time to first token" (ttft)
 t=4.9s   translation complete
 ```
 
-The 600 ms wait after the speaker stops is a deliberate trade-off. Waiting less cuts
+The 800 ms wait after the speaker stops is a deliberate trade-off. Waiting less cuts
 sentences in half, because Korean speakers often pause mid-sentence; waiting more adds lag.
 The user can tune it in Audio settings (chapter 03).
 

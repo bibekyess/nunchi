@@ -1,7 +1,9 @@
 # nunchi
 
 Live Korean ↔ English transcription and translation for meetings. Next.js PWA powered by
-self-hosted Whisper (Speaches) and an OpenAI-compatible LLM (Qwen on vLLM).
+self-hosted speech-to-text (Cohere Transcribe on vLLM, or Whisper on Speaches) and an
+OpenAI-compatible LLM (Qwen on vLLM). For Cohere, set the `SPEACHES_*` variables and
+`SPEECH_SHORT_CLIP_HINT_MS=1500` as shown in `.env.example`.
 
 The implementation plan lives in the shared plan doc; decisions made while building are in
 [`docs/DECISIONS.md`](docs/DECISIONS.md).
@@ -217,8 +219,9 @@ Processing settings then show Server as not available for that task.
 - `POST /api/transcribe` (multipart: `audio` ≤ 2 MB, `language` `ko|en|auto`, `prompt` ≤ 200
   chars) → `{ text, language, durationMs, segments: [{ text, noSpeechProb, avgLogprob }] }`.
   The audio must be a 16 kHz mono 16-bit PCM WAV (what the app records); anything else is
-  rejected with `400`. In auto mode, a detected language outside Korean/English triggers one
-  re-transcription as Korean.
+  rejected with `400`. In auto mode, a language outside Korean/English triggers one
+  re-transcription as Korean; a server that reports no language has it read off the text.
+  `partial=1` marks a live draft: one upstream call, no re-transcription.
 - `POST /api/translate` (JSON: `text, sourceLang, targetLang, context[≤5], glossary, meetingContext?`)
   → streamed `text/plain`. Qwen thinking is disabled via `chat_template_kwargs`, and any
   `<think>` block is stripped anyway. An empty result is retried once at temperature 0.

@@ -2,6 +2,30 @@
 
 Changes to, or details not covered by, the implementation plan. Newest first.
 
+## 2026-12-23 — Cohere Transcribe on vLLM
+
+Speech to text moves from Whisper (Speaches) to Cohere Transcribe 2.0 on vLLM, following SamuGen's
+voice input, which measured the thresholds below against the same server. The endpoint is the same;
+the answers differ: `language: "auto"`, no segments or scores, no word timings, `prompt` ignored.
+
+- **Follows the response, not a model switch.** Whisper servers (including Custom endpoints) keep
+  working as before. Only the short-clip rule is a setting, because it applies before any answer.
+- **Language from the letters** (`lib/core/detect-script.ts`) when none is reported. Without this,
+  every auto-mode clip was sent again as Korean and English speech was labelled Korean. Another
+  script is retried once in Korean, then dropped (auto mode only).
+- **Short clips:** with `SPEECH_SHORT_CLIP_HINT_MS=1500`, a clip under 1.5 s after a Korean line is
+  sent as Korean. English is never assumed, and longer clips aren't forced: on mixed speech,
+  forced Korean drops the English sentence.
+- **Drafts** start at 1.5 s (was 0.7 s), make one upstream call (`partial=1`), and lose the
+  period the model puts on cut-off audio.
+- **Lines end after 800 ms of silence** (was 600 ms): fewer short clips. Devices with saved Audio
+  settings keep their own value until reset.
+- **Rejoin is skipped** when a server gives no segments: it has no word timings to split by.
+- **Nepali speech is gone from the language menu:** the model doesn't support it. English → Nepali
+  stays, since only the translation is in Nepali. Saved Nepali sessions still open.
+- **Lost:** glossary terms no longer steer recognition, only translation. The no-speech check
+  can't run without scores.
+
 ## 2026-11-20 — Live drafts while someone speaks
 
 - **The words show up while they're spoken, not after the pause.** While the speech detector

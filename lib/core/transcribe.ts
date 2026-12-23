@@ -1,6 +1,7 @@
 import { samplesToMs } from '@/lib/audio/wav';
 import { isAutoLang, type Lang } from '@/lib/languages';
 import type { TranscriptionResult } from '@/lib/types';
+import { detectScript } from './detect-script';
 import type { SpeechModel } from './models';
 
 /** Language assumed when auto-detect lands outside the supported set. */
@@ -15,6 +16,13 @@ export interface TranscribeRequest {
   words?: boolean;
   /** The previous line's language; after Korean, a short clip heard as English is checked. */
   hint?: Lang;
+  /** A live draft of a line still being spoken: one call, no retries (the final corrects it). */
+  partial?: boolean;
+  /**
+   * For servers that can't detect the language: a clip shorter than this after a Korean line is
+   * sent as Korean from the start. 0 (default) = off, right for Whisper.
+   */
+  shortClipHintMs?: number;
   signal?: AbortSignal;
 }
 
@@ -44,17 +52,29 @@ function confidence(result: TranscriptionResult): number | undefined {
  * Transcribes a clip. Whisper often mislabels short clips (e.g. "네.") as Japanese or English.
  * An unsupported guess is retried in Korean. A short clip heard as another language right after
  * a Korean line is retried in Korean too, and the more confident answer is kept.
+ *
+ * Servers that report no language (Cohere Transcribe) have it read off the text. They also give no
+ * scores, so the second check never runs for them; `shortClipHintMs` covers short clips instead.
  */
 export async function transcribeWithFallback(
   speech: SpeechModel,
   audio: Float32Array,
-  { language, prompt, words, hint, signal }: TranscribeRequest,
+  { language, prompt, words, hint, partial, shortClipHintMs = 0, signal }: TranscribeRequest,
 ): Promise<TranscribeOutcome> {
-  const forced = language === 'auto' ? undefined : language;
+  const clipMs = samplesToMs(audio.length);
+  // Only Korean is ever assumed: English speech sent as Korean still comes back as English, but
+  // Korean speech sent as English comes back as English text, which nothing here could catch.
+  const assumed = language === 'auto' && hint === FALLBACK_LANG && clipMs < shortClipHintMs;
+  const forced = assumed ? FALLBACK_LANG : language === 'auto' ? undefined : language;
   let t0 = performance.now();
   const result = await speech.transcribe(audio, { language: forced, prompt, words, signal });
   const firstMs = Math.round(performance.now() - t0);
-  if (forced || result.text === '') return { result, firstMs };
+  if (language !== 'auto' || result.text === '') return { result, firstMs };
+  // Servers echo a language they were given, so an assumed one is read off the text too.
+  if (assumed || !result.language) result.language = detectScript(result.text);
+  // Korean was already tried, a draft isn't worth a second call, and text without letters
+  // ("2026") has nothing to correct.
+  if (assumed || partial || !result.language) return { result, firstMs };
 
   // Auto mode is Korean ↔ English only: Nepali, Hindi, Japanese... are retried as Korean.
   const unsupported = !isAutoLang(result.language);
@@ -63,7 +83,7 @@ export async function transcribeWithFallback(
   const doubted =
     hint === FALLBACK_LANG &&
     result.language !== hint &&
-    samplesToMs(audio.length) < SHORT_CLIP_MS &&
+    clipMs < SHORT_CLIP_MS &&
     confidence(result) !== undefined;
   if (!unsupported && !doubted) return { result, firstMs };
 
@@ -75,8 +95,13 @@ export async function transcribeWithFallback(
     signal,
   });
   const fallbackMs = Math.round(performance.now() - t0);
+  if (unsupported) {
+    // The echoed "ko" says nothing: English speech sent as Korean comes back as English.
+    const heard = detectScript(retried.text);
+    retried.language = isAutoLang(heard) ? heard : FALLBACK_LANG;
+    return { result: retried, firstMs, fallbackMs, fallback: 'unsupported' };
+  }
   retried.language ??= FALLBACK_LANG;
-  if (unsupported) return { result: retried, firstMs, fallbackMs, fallback: 'unsupported' };
 
   // Strictly better: servers that omit scores report 0 for both, and then the first guess stays.
   const better = (confidence(retried) ?? -Infinity) > confidence(result)!;

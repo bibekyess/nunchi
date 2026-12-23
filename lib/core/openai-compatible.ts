@@ -195,6 +195,14 @@ export function parseTranscription(data: VerboseJson): TranscriptionResult {
   };
 }
 
+/**
+ * Cohere Transcribe sometimes wraps the answer to a forced language in quotes. Removes one pair
+ * around the whole text; quotes inside it stay.
+ */
+function unwrapQuotes(text: string): string {
+  return /^["“]([^"“”]*)["”]$/u.exec(text)?.[1].trim() ?? text;
+}
+
 export interface OpenAICompatibleClient {
   readonly config: OpenAICompatibleConfig;
   chat: ChatModel;
@@ -419,7 +427,9 @@ export function createOpenAICompatible(config: OpenAICompatibleConfig): OpenAICo
         { method: 'POST', headers: headers(), body: form },
         { signal: opts.signal, timeoutMs: config.timeoutMs ?? DEFAULT_SPEECH_TIMEOUT_MS },
       );
-      return parseTranscription(await readJson<VerboseJson>(response, opts.signal));
+      const result = parseTranscription(await readJson<VerboseJson>(response, opts.signal));
+      if (opts.language) result.text = unwrapQuotes(result.text);
+      return result;
     },
   };
 

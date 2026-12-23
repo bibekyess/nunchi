@@ -9,7 +9,7 @@ import type { TranscriptionWord } from '@/lib/types';
 /**
  * Longest audio gap between two clips that may still be one word cut in two. Each clip already
  * ends with the detector's silence (redemptionMs) and the next starts with its pre-speech pad,
- * so with default settings this allows about 1 s of real silence. Longer pauses are sentence
+ * so with default settings this allows about 1.2 s of real silence. Longer pauses are sentence
  * breaks.
  */
 export const REJOIN_MAX_GAP_MS = 100;

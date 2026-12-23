@@ -200,7 +200,7 @@ zod, Zustand, vad-web, react-markdown.)
 `docs/ENGINES-PLAN.md` require it: _"One conventional commit per item; `docs/DECISIONS.md`
 updated; tests with every pipeline change."_ Comments in the code explain _why_, not _what_.
 
-**Why:** six months later, nobody remembers why the redemption time is 600 ms or why the WAV
+**Why:** six months later, nobody remembers why the redemption time is 800 ms or why the WAV
 decoder uses `(v + 0.5)`. Without the record, someone "simplifies" it and reintroduces the
 bug.
 

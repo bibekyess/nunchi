@@ -2,7 +2,7 @@ import { transcribeFieldsSchema } from '@/lib/api/contract';
 import { decodeWav, WavError } from '@/lib/audio/wav';
 import { transcribeWithFallback } from '@/lib/core/transcribe';
 import { checkAccess } from '@/lib/server/auth';
-import { isConfigured } from '@/lib/server/env';
+import { getEnv, isConfigured } from '@/lib/server/env';
 import { errorResponse, jsonError, notConfigured, readBodyLimited } from '@/lib/server/http';
 import { withRequestLog } from '@/lib/server/log';
 import { serverSpeech } from '@/lib/server/speaches';
@@ -43,11 +43,12 @@ export const POST = withRequestLog('transcribe', async (request, log) => {
       prompt: form.get('prompt') || undefined,
       words: form.get('words') ?? undefined,
       hint: form.get('hint') || undefined,
+      partial: form.get('partial') ?? undefined,
     });
     if (!fields.success) {
       return jsonError('bad_request', fields.error.issues[0]?.message ?? 'Invalid fields.');
     }
-    const { language, prompt, words, hint } = fields.data;
+    const { language, prompt, words, hint, partial } = fields.data;
     audioBytes = audio.size;
 
     // Only the clips the app records are accepted; Speaches gets them re-encoded unchanged.
@@ -62,7 +63,15 @@ export const POST = withRequestLog('transcribe', async (request, log) => {
     const { result, firstMs, fallbackMs, fallback } = await transcribeWithFallback(
       serverSpeech,
       samples,
-      { language, prompt, words, hint, signal: request.signal },
+      {
+        language,
+        prompt,
+        words,
+        hint,
+        partial,
+        shortClipHintMs: getEnv().SPEECH_SHORT_CLIP_HINT_MS,
+        signal: request.signal,
+      },
     );
 
     log.done('ok', {
@@ -72,6 +81,7 @@ export const POST = withRequestLog('transcribe', async (request, log) => {
       audioMs: result.durationMs,
       sizeKb: Math.round(audio.size / 1024),
       lang: result.language ?? 'none',
+      partial: partial || undefined,
       mode: language === 'auto' ? 'auto' : 'forced',
     });
     return Response.json(result);

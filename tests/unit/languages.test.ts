@@ -7,6 +7,7 @@ describe('normalizeWhisperLanguage', () => {
     expect(normalizeWhisperLanguage('Korean')).toBe('ko');
     expect(normalizeWhisperLanguage('english')).toBe('en');
     expect(normalizeWhisperLanguage('Nepali')).toBe('ne');
+    expect(normalizeWhisperLanguage('auto')).toBeUndefined(); // Cohere Transcribe
   });
 
   it('Nepali is supported but not part of auto mode', () => {

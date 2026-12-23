@@ -20,7 +20,7 @@ export interface VadSettings {
 type SliderSetting = Exclude<keyof VadSettings, 'rejoin' | 'livePreview'>;
 
 export const DEFAULT_VAD_SETTINGS: VadSettings = {
-  redemptionMs: 600, // Korean speakers pause mid-sentence
+  redemptionMs: 800, // Korean speakers pause mid-sentence; short clips are transcribed worse
   speechThreshold: 0.5,
   minSpeechMs: 400, // "네." still passes
   rejoin: true,

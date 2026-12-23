@@ -545,6 +545,21 @@ describe('PipelineQueue', () => {
       ]);
     });
 
+    it('does not try with a server that gives no segments (Cohere Transcribe)', async () => {
+      const bare = (text: string) => ({ ...tr(text, 'en'), segments: [] });
+      const transcribe = vi
+        .fn()
+        .mockResolvedValueOnce(bare('I went to hoss'))
+        .mockResolvedValueOnce(bare('petal for checkup'));
+      const q = new PipelineQueue(makeDeps({ transcribe, translate }));
+      q.enqueue(clip(1000, 0));
+      await flush();
+      q.enqueue(clip(1000, 1000));
+      for (let i = 0; i < 5; i++) await flush();
+      expect(transcribe).toHaveBeenCalledTimes(2);
+      expect(ordered().map((u) => u.sourceText)).toEqual(['I went to hoss', 'petal for checkup']);
+    });
+
     it('never hides a line whose words all land in the earlier one', async () => {
       await speak('I went to hoss', async () => ({
         ...joined(),

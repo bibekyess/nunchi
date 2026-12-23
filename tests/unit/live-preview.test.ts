@@ -56,6 +56,29 @@ describe('LivePreview', () => {
     expect(transcribe).toHaveBeenCalledTimes(2);
   });
 
+  it('asks for a single call and drops the period of cut-off audio', async () => {
+    const transcribe = vi
+      .fn<SpeechEngine['transcribe']>()
+      .mockResolvedValueOnce(tr('오늘 회의를.'))
+      .mockResolvedValueOnce(tr('오늘 회의를...'));
+    const { preview, drafts } = setup({ transcribe });
+    preview.begin();
+    await vi.advanceTimersByTimeAsync(PREVIEW_INTERVAL_MS * 2);
+    expect(transcribe.mock.calls[0][1]).toMatchObject({ language: 'auto', partial: true });
+    expect(drafts).toEqual(['오늘 회의를', '오늘 회의를...']);
+  });
+
+  it('keeps the words on screen when a draft comes back in another script', async () => {
+    const transcribe = vi
+      .fn<SpeechEngine['transcribe']>()
+      .mockResolvedValueOnce(tr('안녕'))
+      .mockResolvedValueOnce(tr('شكرا'));
+    const { preview, drafts } = setup({ transcribe });
+    preview.begin();
+    await vi.advanceTimersByTimeAsync(PREVIEW_INTERVAL_MS * 2);
+    expect(drafts).toEqual(['안녕']);
+  });
+
   it('waits for enough audio, and skips rounds it may not run', async () => {
     let allowed = false;
     const { preview, transcribe, setAudio } = setup({ canRun: () => allowed });
@@ -63,7 +86,7 @@ describe('LivePreview', () => {
     await vi.advanceTimersByTimeAsync(PREVIEW_INTERVAL_MS);
     expect(transcribe).not.toHaveBeenCalled();
     allowed = true;
-    setAudio(audio(300));
+    setAudio(audio(1400));
     await vi.advanceTimersByTimeAsync(PREVIEW_INTERVAL_MS);
     expect(transcribe).not.toHaveBeenCalled();
   });

@@ -186,6 +186,7 @@ async function transcribeClip(audio: Blob, opts: TranscribeOptions): Promise<Tra
   if (opts.prompt) form.append('prompt', opts.prompt);
   if (opts.words) form.append('words', '1');
   if (opts.hint) form.append('hint', opts.hint);
+  if (opts.partial) form.append('partial', '1');
   const call = await send(
     API_PATHS.transcribe,
     { method: 'POST', body: form, signal: opts.signal },
