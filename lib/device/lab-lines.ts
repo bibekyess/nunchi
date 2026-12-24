@@ -13,6 +13,8 @@ export interface LabLine {
   translationMs?: number;
   caption: string;
   translation: string;
+  /** The day of the week in the translation may be wrong. */
+  unsure?: boolean;
   error?: string;
 }
 
@@ -43,6 +45,7 @@ export function labReducer(lines: LabLine[], action: LabAction): LabLine[] {
         return {
           ...line,
           translation: event.text,
+          unsure: event.unsure,
           translationFirstMs: line.translationFirstMs ?? (event.text ? ms : undefined),
           translationMs: event.done ? ms : undefined,
         };

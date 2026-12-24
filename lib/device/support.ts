@@ -1,4 +1,4 @@
-import { MODEL_CACHE } from './models';
+import { isOutdated, MODEL_CACHE } from './models';
 
 export type DeviceSupport = { ok: true; gpu: string } | { ok: false; reason: string };
 
@@ -37,6 +37,14 @@ export async function storageProblem(needed: number, storage: StorageManager = n
   if (quota >= needed) return null;
   const gb = (n: number) => (n / 1e9).toFixed(1);
   return `The models need ${gb(needed)} GB, but this browser allows ${gb(quota)} GB (${gb(usage)} GB used).`;
+}
+
+/** Frees the space of models we no longer use. */
+export async function deleteOutdatedModels() {
+  if (!(await caches.has(MODEL_CACHE))) return;
+  const cache = await caches.open(MODEL_CACHE);
+  const old = (await cache.keys()).filter((request) => isOutdated(request.url));
+  await Promise.all(old.map((request) => cache.delete(request)));
 }
 
 export const deleteModels = () => caches.delete(MODEL_CACHE);

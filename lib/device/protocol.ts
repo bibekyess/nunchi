@@ -19,5 +19,5 @@ export type DeviceEvent =
   | { type: 'start'; id: number }
   /** `text` is everything so far, not the new part. */
   | { type: 'caption'; id: number; text: string; done: boolean }
-  | { type: 'translation'; id: number; text: string; done: boolean }
+  | { type: 'translation'; id: number; text: string; done: boolean; unsure?: boolean }
   | { type: 'line-error'; id: number; message: string };

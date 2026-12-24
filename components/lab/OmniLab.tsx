@@ -18,6 +18,7 @@ import type { DeviceEvent, DeviceRequest, SpokenLang } from '@/lib/device/protoc
 import {
   checkSupport,
   deleteModels,
+  deleteOutdatedModels,
   storageProblem,
   type DeviceSupport,
 } from '@/lib/device/support';
@@ -88,6 +89,7 @@ export function OmniLab() {
     setNote(null);
     setModels({ state: 'loading', loadedBytes: 0 });
     try {
+      await deleteOutdatedModels();
       const full = await storageProblem(downloadBytes(captions));
       if (full) throw new Error(full);
       await navigator.storage.persist();
@@ -389,6 +391,7 @@ function LineResult({ line }: { line: LabLine }) {
       </p>
       <p className="mt-1">{line.caption || (line.captionMs !== undefined && 'No speech heard.')}</p>
       <p className="text-ink-muted">{line.translation}</p>
+      {line.unsure && <p className="text-xs text-ink-muted">Check the day of the week.</p>}
       {line.error && <p className="text-sm text-danger">{line.error}</p>}
     </li>
   );

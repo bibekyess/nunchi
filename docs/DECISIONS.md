@@ -6,8 +6,8 @@ Changes to, or details not covered by, the implementation plan. Newest first.
 
 Step 0 of `OMNI-PLAN.md`: a hidden page that runs captions and translation on the laptop's GPU.
 
-- **Two small models instead of LFM3-Omni:** Cohere Transcribe 2 Nano for captions, LFM3-1.7B for
-  text. LFM3-Omni made about twice the caption errors, and the only engine that ran it fast enough
+- **Two small models instead of LFM3-Omni:** Cohere Transcribe 2 for captions, Hy-MT3 1.8B for
+  translation. LFM3-1.7B came first, but added notes and changed meanings. LFM3-Omni made about twice the caption errors, and the only engine that ran it fast enough
   has no licence.
 - **A second onnxruntime-web** (`onnxruntime-web-device`), pinned to the version transformers.js
   uses, so both models share one copy. Speech detection keeps its own. `postinstall` copies the

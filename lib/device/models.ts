@@ -56,13 +56,22 @@ export const CAPTION_MODELS: Record<CaptionModel, CaptionFiles> = {
   },
 };
 
-export const LFM = {
-  repo: 'onnx-community/LFM3-1.7B-ONNX',
-  revision: '65693412fd6c53fe9bddcebf5e0a99fa08f2a870',
+/** Tencent Hy-MT3 1.8B, Apache-2.0. */
+export const TRANSLATOR = {
+  repo: 'ryusei-46/Hy-MT3-1.8B-ONNX-WebGPU',
+  revision: 'b97425f29665d138b0d27023c7f62644979cc680',
   dtype: 'q4f16',
 } as const;
 
-const LFM_BYTES = 1_087_000_000;
+const TRANSLATOR_BYTES = 1_085_000_000;
 
 /** Everything one choice of caption model needs, translation included. */
-export const downloadBytes = (captions: CaptionModel) => CAPTION_MODELS[captions].bytes + LFM_BYTES;
+export const downloadBytes = (captions: CaptionModel) =>
+  CAPTION_MODELS[captions].bytes + TRANSLATOR_BYTES;
+
+/** Whether a saved file belongs to a model or version we no longer use. */
+export const isOutdated = (url: string) =>
+  ![
+    TRANSLATOR.revision,
+    ...Object.values(CAPTION_MODELS).flatMap((m) => [m.encoderUrl, m.tokenizer.revision]),
+  ].some((current) => url.includes(current));

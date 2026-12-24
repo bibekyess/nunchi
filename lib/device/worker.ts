@@ -1,10 +1,10 @@
 import { env } from '@huggingface/transformers';
 import { SAMPLE_RATE } from '@/lib/audio/wav';
-import { loadLfm, type Lfm } from './lfm';
 import { captionLang } from './caption-lang';
 import { loadCohere, type Cohere } from './cohere';
 import { MODEL_CACHE, ORT_PATH, type CaptionModel } from './models';
 import type { DeviceEvent, DeviceRequest } from './protocol';
+import { loadTranslator, type Translator } from './translator';
 
 /** Runs both models off the main thread, one line at a time: they share one GPU. */
 
@@ -21,7 +21,7 @@ if (wasm) {
   wasm.numThreads = 1; // threads need cross-origin isolation, and the work is on the GPU
 }
 
-let models: Promise<{ cohere: Cohere; lfm: Lfm }> | null = null;
+let models: Promise<{ cohere: Cohere; translator: Translator }> | null = null;
 
 function load(captions: CaptionModel) {
   const startedAt = performance.now();
@@ -33,11 +33,11 @@ function load(captions: CaptionModel) {
   models = (async () => {
     // One after the other: onnxruntime-web refuses to set up two WebGPU models at once.
     const cohere = await loadCohere(captions, onBytes);
-    const lfm = await loadLfm(onBytes);
+    const translator = await loadTranslator(onBytes);
     // The GPU programs compile on first use, which made the first line take about 10 s.
     await cohere.transcribe(new Float32Array(SAMPLE_RATE * 2), 'ko', () => {});
-    await lfm.translate('안녕하세요.', 'ko', () => {});
-    return { cohere, lfm };
+    await translator.translate('안녕하세요.', 'ko', () => {});
+    return { cohere, translator };
   })();
   models.then(
     () => post({ type: 'ready', loadMs: performance.now() - startedAt }),
@@ -47,17 +47,17 @@ function load(captions: CaptionModel) {
 
 async function runLine({ id, audio, lang }: Extract<DeviceRequest, { type: 'line' }>) {
   if (!models) throw new Error('The models are not loaded.');
-  const { cohere, lfm } = await models;
+  const { cohere, translator } = await models;
   post({ type: 'start', id });
   const caption = await cohere.transcribe(audio, lang, (text) =>
     post({ type: 'caption', id, text, done: false }),
   );
   post({ type: 'caption', id, text: caption, done: true });
   if (!caption) return;
-  const translation = await lfm.translate(caption, captionLang(caption), (text) =>
+  const { text, unsure } = await translator.translate(caption, captionLang(caption), (text) =>
     post({ type: 'translation', id, text, done: false }),
   );
-  post({ type: 'translation', id, text: translation, done: true });
+  post({ type: 'translation', id, text, unsure, done: true });
 }
 
 let queue = Promise.resolve();

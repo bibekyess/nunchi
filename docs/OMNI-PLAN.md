@@ -11,17 +11,18 @@ reply in Korean, read slides. When it's off, nunchi is exactly what it is today.
 
 ## What was decided
 
-| Topic                           | Decision                                                                 |
-| ------------------------------- | ------------------------------------------------------------------------ |
-| Captions                        | Cohere Transcribe 2 Nano, in the browser on WebGPU. No GPU server        |
-| Translation, summary, assistant | LFM3-1.7B (text only), in the browser on WebGPU                          |
-| Images and Korean voice         | Open: they need LFM3-Omni, which has no fast engine we may use yet       |
-| Switch off                      | No change at all: Whisper and Qwen on Server or Custom, no new features  |
-| Switch on                       | All tasks run on the device. The new features exist only here            |
-| Not used                        | Whisper and LFM3-Omni for captions: see the step 0 results               |
-| Devices                         | Laptops and desktops. The switch isn't shown in phone or tablet browsers |
-| Languages when on               | Korean and English. Nepali stays available with the switch off           |
-| Privacy                         | Never falls back to a server. If something can't run, it says so         |
+| Topic                   | Decision                                                                 |
+| ----------------------- | ------------------------------------------------------------------------ |
+| Captions                | Cohere Transcribe 2 Nano, in the browser on WebGPU. No GPU server        |
+| Translation             | Hy-MT3 1.8B, in the browser on WebGPU                                    |
+| Summary, assistant      | A general model such as LFM3-1.7B, loaded only when used. Not built yet  |
+| Images and Korean voice | Open: they need LFM3-Omni, which has no fast engine we may use yet       |
+| Switch off              | No change at all: Whisper and Qwen on Server or Custom, no new features  |
+| Switch on               | All tasks run on the device. The new features exist only here            |
+| Not used                | Whisper and LFM3-Omni for captions: see the step 0 results               |
+| Devices                 | Laptops and desktops. The switch isn't shown in phone or tablet browsers |
+| Languages when on       | Korean and English. Nepali stays available with the switch off           |
+| Privacy                 | Never falls back to a server. If something can't run, it says so         |
 
 ## Start here
 
@@ -32,7 +33,7 @@ What to do next, on a laptop with a GPU and a current Chrome or Edge:
 2. Play a real Korean meeting recording through it and fill in the rest of the step 0 table.
 3. If it passes, continue with step 1. If not, see "If it fails" in step 0.
 
-**Promising, not yet passed:** on a laptop with built-in Intel Arc graphics, Nano captions plus LFM3
+**Promising, not yet passed:** on a laptop with built-in Intel Arc graphics, Nano captions plus Hy-MT3
 translation meet the speed bar on short clips. Some translations are wrong, and real meeting audio is
 untested.
 
@@ -83,10 +84,11 @@ Use temperature 0 and turn reasoning off.
 
 Chosen on 2026-12-24, after timing each option on the step 0 laptop:
 
-| Job      | Model                                | Engine                          | Licence                      |
-| -------- | ------------------------------------ | ------------------------------- | ---------------------------- |
-| Captions | Cohere Transcribe 2 Nano, 4-bit ONNX | onnxruntime-web on WebGPU       | Apache-2.0 model, MIT engine |
-| Text     | LFM3-1.7B, q4f16 ONNX                | transformers.js 4.3.2 on WebGPU | LFM model, Apache-2.0 engine |
+| Job                | Model                                | Engine                          | Licence                      |
+| ------------------ | ------------------------------------ | ------------------------------- | ---------------------------- |
+| Captions           | Cohere Transcribe 2 Nano, 4-bit ONNX | onnxruntime-web on WebGPU       | Apache-2.0 model, MIT engine |
+| Translation        | Hy-MT3 1.8B, q4f16 ONNX              | transformers.js 4.3.2 on WebGPU | Apache-2.0 both              |
+| Summary, assistant | LFM3-1.7B, q4f16 ONNX (likely)       | transformers.js 4.3.2 on WebGPU | LFM model, Apache-2.0 engine |
 
 The options below were considered for LFM3-Omni. Liquid's demo engine runs it well but still has no
 licence, so nunchi can't use it. wllama is the way to run images and speech until that changes, and it
@@ -124,10 +126,11 @@ Notes for whoever builds it:
 
 ### Download sizes
 
-| Setup             | Files                              | Size   |
-| ----------------- | ---------------------------------- | ------ |
-| Captions          | Nano encoder 233 MB, decoder 58 MB | 0.3 GB |
-| Captions and text | Plus LFM3-1.7B q4f16, 1.09 GB      | 1.4 GB |
+| Setup                    | Files                              | Size   |
+| ------------------------ | ---------------------------------- | ------ |
+| Captions                 | Nano encoder 233 MB, decoder 58 MB | 0.3 GB |
+| Captions and translation | Plus Hy-MT3 1.8B q4f16, 1.08 GB    | 1.4 GB |
+| Everything               | Plus LFM3-1.7B q4f16, 1.09 GB      | 2.5 GB |
 
 Files come from Hugging Face once, then stay in the browser. Hugging Face sees that a download
 happened, but never any meeting content. `NEXT_PUBLIC_MODEL_BASE_URL` can point to a self-hosted copy.
@@ -139,7 +142,7 @@ happened, but never any meeting content. `NEXT_PUBLIC_MODEL_BASE_URL` can point 
 mic / tab ─► VAD ─► Server or Custom ─► transcript   mic / tab ─► VAD ─► GPU queue ─► transcript
                                                                             │
                                                       1. captions   Nano
-                                                      2. translate  LFM3, from the text
+                                                      2. translate  Hy-MT3, from the text
                                                       3. assistant  LFM3
                                                       4. speech     LFM3
 ```
@@ -237,8 +240,27 @@ All of it is short FLEURS clips (read-aloud Korean), not a real meeting.
   2 to 3 s, so they're harsher than real speech, and some words were lost by the speech detector rather than
   the model. Try a longer pause before a line ends: there is time to spare.
 - **First try with a real voice** (22 short lines, Nano): fast, English captions good, Korean captions weak,
-  and 9 translations came with notes or were replaced by them. LFM3-1.7B needs comparing with other models.
+  and 9 translations came with notes or were replaced by them. That led to the comparison below.
 - Cohere's own Korean scores are close too: 2.28% for the full model, 2.67% for Nano, 2.68% for Whisper turbo.
+
+**Hy-MT3 replaces LFM3-1.7B for translation.** 36 typed lines (22 Korean, 14 English), many chosen because
+LFM3 had got them wrong, so the set is hard on LFM3:
+
+|                                    | LFM3-1.7B | Hy-MT3 1.8B |
+| ---------------------------------- | --------- | ----------- |
+| Lines with added notes or comments | 10        | 0           |
+| First words, median                | 0.23 s    | 0.45 s      |
+| Whole translation, median          | 0.95 s    | 1.45 s      |
+| Slowest line                       | 10.6 s    | 2.9 s       |
+
+- **Large amounts spelled out in Korean go wrong in both** (이억 오천만 became "40 million"). Written as digits, 9 of
+  9 were right, so `korean-numbers.ts` converts them before translating.
+- **Hy-MT3 changed the day of the week on 3 lines** that had a day and a time. `weekdays.ts` puts it back, or
+  asks the reader to check when it can't be sure.
+- **Asking for polite business Korean** made all 14 English lines polite.
+- With those fixes in the lab, 9 Korean and 4 English sentences spoken by the Windows voices all kept their
+  meaning. Translation started in 0.7 to 0.8 s (medians). A computer voice is easier than a real meeting.
+- Licence: Hy-MT3 is Apache-2.0. The older HY-MT1.5 can't be used in South Korea; don't swap it in.
 
 **If it fails:** too slow, end lines sooner and translate each finished sentence before the line ends.
 Captions still poor on real audio, stop here and keep today's app; the rest depends on them.
@@ -262,7 +284,7 @@ Captions and translation, fully on the device.
 - Nano can detect the language but doesn't say which it heard, so read it off the text as the Cohere
   server change does. Clips under 1.5 s are its weak spot.
 - Live drafts re-transcribe about once a second. Off by default on the device until measured.
-- LFM3 also writes the Summary, in smaller parts than the server uses.
+- A general model such as LFM3 writes the Summary, in smaller parts than the server uses.
 
 **Done when** a 10-minute Korean session runs with the network disconnected after setup, and an
 automated test shows no request to `/api/*` or a custom endpoint while the switch is on. The

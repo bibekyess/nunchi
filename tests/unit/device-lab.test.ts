@@ -7,12 +7,14 @@ import {
   type LabAction,
   type LabLine,
 } from '@/lib/device/lab-lines';
+import { digitsForKoreanNumbers } from '@/lib/device/korean-numbers';
 import { firstLine, maxTranslationTokens } from '@/lib/device/limits';
 import { captionLang } from '@/lib/device/caption-lang';
 import { coherePrompt, lastArgmax } from '@/lib/device/cohere-prompt';
-import { downloadBytes } from '@/lib/device/models';
+import { CAPTION_MODELS, downloadBytes, isOutdated } from '@/lib/device/models';
 import type { DeviceEvent } from '@/lib/device/protocol';
 import { checkSupport, storageProblem } from '@/lib/device/support';
+import { checkWeekdays } from '@/lib/device/weekdays';
 
 const run = (actions: LabAction[]) => actions.reduce(labReducer, [] as LabLine[]);
 const at = (time: number, event: DeviceEvent): LabAction => ({ type: 'event', event, at: time });
@@ -94,6 +96,61 @@ it('reads the language off the caption, allowing for English words in Korean spe
   expect(captionLang('그러면 어떻게 해야 돼?')).toBe('ko');
   expect(captionLang('API 서버 deploy 했어요.')).toBe('ko');
   expect(captionLang('We met at 강남 with the whole team.')).toBe('en');
+});
+
+describe('Korean amounts for the translation model', () => {
+  it.each([
+    ['이억 오천만 원으로 계약했습니다.', '2억 5000만 원으로 계약했습니다.'],
+    ['한 개에 만 오천 원 정도 해요.', '한 개에 1만 5000 원 정도 해요.'],
+    ['사용자가 천이백만 명을 넘었습니다.', '사용자가 1200만 명을 넘었습니다.'],
+    ['예산이 삼천만 원 정도 부족해서', '예산이 3000만 원 정도 부족해서'],
+    ['삼천 원인 것 같다.', '3000 원인 것 같다.'],
+    ['이천이십육년에 십오 퍼센트 늘었어요.', '2026년에 15 퍼센트 늘었어요.'],
+    ['커피는 만 원이에요.', '커피는 1만 원이에요.'],
+  ])('%s', (text, expected) => expect(digitsForKoreanNumbers(text)).toBe(expected));
+
+  it.each([
+    '이만 회의를 마치겠습니다.',
+    '이만 개발 이야기로 넘어가죠.',
+    '구조 원인을 찾았습니다.',
+    '일만 원하는 사람은 없어요.',
+    '만일 안 되면 천장을 고칩시다.',
+    '사천시와 이천시에서 왔어요.',
+    '매출이 45억 원, 비용이 3천만 원입니다.',
+    '수천만 원이 들었어요.',
+    '천만에요. 이 일정은 오전입니다.',
+  ])('leaves alone: %s', (text) => expect(digitsForKoreanNumbers(text)).toBe(text));
+});
+
+describe('days of the week', () => {
+  it('puts back the day that was said, in both directions', () => {
+    const ko = '다음 주 화요일 오후 세 시까지 공유드리겠습니다.';
+    expect(checkWeekdays(ko, 'I will share it by Wednesday at 3.', 'ko')).toEqual({
+      text: 'I will share it by Tuesday at 3.',
+      unsure: false,
+    });
+    expect(checkWeekdays('See you on Friday.', '목요일에 뵙겠습니다.', 'en').text).toBe(
+      '금요일에 뵙겠습니다.',
+    );
+  });
+
+  it('reports what it cannot be sure of, and leaves correct lines alone', () => {
+    const moved = '화요일 회의는 수요일로 옮겼습니다.';
+    const good = "Tuesday's meeting moved to Wednesday.";
+    expect(checkWeekdays(moved, good, 'ko')).toEqual({ text: good, unsure: false });
+    expect(checkWeekdays(moved, 'The meeting moved to Wednesday.', 'ko').unsure).toBe(true);
+    expect(checkWeekdays('내일 봐요.', 'See you Monday.', 'ko').unsure).toBe(false);
+  });
+});
+
+it('spots saved files of models no longer used', () => {
+  const lfm = 'https://huggingface.co/onnx-community/LFM3-1.7B-ONNX/resolve/6569/onnx/model.onnx';
+  expect(isOutdated(lfm)).toBe(true);
+  for (const m of Object.values(CAPTION_MODELS)) {
+    expect([m.encoderUrl, m.decoderUrl, m.encoderData?.url ?? m.decoderUrl].some(isOutdated)).toBe(
+      false,
+    );
+  }
 });
 
 it('keeps only the first line of a translation', () => {
