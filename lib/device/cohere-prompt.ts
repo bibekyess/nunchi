@@ -11,10 +11,13 @@ const LANGUAGE: Record<SpokenLang, number> = { ko: 110, en: 62, auto: 21 };
 
 export const coherePrompt = (lang: SpokenLang): number[] => [...PREFIX, VERBATIM, LANGUAGE[lang]];
 
-/** The most likely next token: the index of the highest score in the last `vocab` values. */
-export function lastArgmax(logits: ArrayLike<number>, vocab: number): number {
+/** The most likely next token, from the last `vocab` scores, and its log probability. */
+export function topToken(logits: ArrayLike<number>, vocab: number) {
   const offset = logits.length - vocab;
-  let best = 0;
-  for (let i = 1; i < vocab; i++) if (logits[offset + i] > logits[offset + best]) best = i;
-  return best;
+  let token = 0;
+  for (let i = 1; i < vocab; i++) if (logits[offset + i] > logits[offset + token]) token = i;
+  const top = logits[offset + token];
+  let sum = 0;
+  for (let i = 0; i < vocab; i++) sum += Math.exp(logits[offset + i] - top);
+  return { token, logProb: -Math.log(sum) };
 }

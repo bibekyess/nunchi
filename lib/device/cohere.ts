@@ -1,8 +1,8 @@
 import { AutoTokenizer, CohereAsrFeatureExtractor } from '@huggingface/transformers';
 import * as ort from 'onnxruntime-web-device/webgpu';
-import { COHERE_END, coherePrompt, lastArgmax } from './cohere-prompt';
+import { COHERE_END, coherePrompt, topToken } from './cohere-prompt';
 import { CAPTION_MODELS, MODEL_CACHE, type CaptionModel } from './models';
-import type { SpokenLang } from './protocol';
+import type { SpokenLang, TranscribeJob, Transcript } from './protocol';
 
 /** The model accepts 512 positions; a 25 s line needs around 100. */
 const MAX_TOKENS = 448;
@@ -47,23 +47,27 @@ async function modelFile(url: string, onBytes: (loaded: number) => void): Promis
     }),
   );
   const bytes = new Uint8Array(await new Response(counted).arrayBuffer());
-  await cache.put(url, new Response(bytes, { headers: { 'content-length': `${bytes.length}` } }));
+  const headers = { 'content-length': `${bytes.length}` };
+  await cache.put(url, new Response(bytes, { headers })).catch(() => {
+    // Chrome stops saving when only about 4 GB of disk is left, whatever quota it reports.
+    throw new Error("Couldn't save the models. The disk is probably almost full.");
+  });
   return bytes;
 }
 
-export interface Cohere {
-  transcribe(
-    audio: Float32Array,
-    lang: SpokenLang,
-    onText: (text: string) => void,
-  ): Promise<string>;
+export interface SpeechToText {
+  /** One transcript per language asked for, in that order. */
+  transcribe(job: TranscribeJob, signal?: AbortSignal): Promise<Transcript[]>;
 }
+
+const free = (tensors: Record<string, ort.Tensor>) =>
+  Object.values(tensors).forEach((t) => t.dispose());
 
 /** Cohere Transcribe 2: an encoder run once per line, then a decoder run once per token. */
 export async function loadCohere(
   model: CaptionModel,
   onBytes: (file: string, loaded: number) => void,
-): Promise<Cohere> {
+): Promise<SpeechToText> {
   const files = CAPTION_MODELS[model];
   const get = (url: string) => modelFile(url, (n) => onBytes(url, n));
   const { encoderData } = files;
@@ -91,8 +95,45 @@ export async function loadCohere(
   });
   const pastNames = decoder.inputNames.filter((n) => n.startsWith('past_'));
 
+  async function decode(
+    encoded: Record<string, ort.Tensor>,
+    lang: SpokenLang,
+    signal?: AbortSignal,
+  ): Promise<Transcript> {
+    let past: Record<string, ort.Tensor> = Object.fromEntries(
+      pastNames.map((n) => [n, new ort.Tensor('float32', new Float32Array(0), EMPTY_CACHE)]),
+    );
+    let feed = coherePrompt(lang);
+    const tokens: number[] = [];
+    let logProbs = 0;
+    let steps = 0;
+    try {
+      while (tokens.length < MAX_TOKENS && !signal?.aborted) {
+        const { logits, ...present } = await decoder.run({
+          input_ids: new ort.Tensor('int64', BigInt64Array.from(feed, BigInt), [1, feed.length]),
+          ...encoded,
+          ...past,
+        });
+        free(past);
+        past = Object.fromEntries(
+          Object.entries(present).map(([n, t]) => [n.replace('present_', 'past_'), t]),
+        );
+        const { token, logProb } = topToken(logits.data as Float32Array, logits.dims[2]);
+        logProbs += logProb;
+        steps++;
+        if (token === COHERE_END) break;
+        tokens.push(token);
+        feed = [token];
+      }
+    } finally {
+      free(past);
+    }
+    const text = tokenizer.decode(tokens, { skip_special_tokens: true }).trim();
+    return { lang, text, confidence: steps ? logProbs / steps : 0 };
+  }
+
   return {
-    async transcribe(audio, lang, onText) {
+    async transcribe({ audio, langs }, signal) {
       const { input_features } = await features._call(audio);
       const encoded = await encoder.run({
         input_features: new ort.Tensor(
@@ -101,36 +142,11 @@ export async function loadCohere(
           input_features.dims,
         ),
       });
-      let past: Record<string, ort.Tensor> = Object.fromEntries(
-        pastNames.map((n) => [n, new ort.Tensor('float32', new Float32Array(0), EMPTY_CACHE)]),
-      );
-      const free = (tensors: Record<string, ort.Tensor>) =>
-        Object.values(tensors).forEach((t) => t.dispose());
-
       try {
-        let feed = coherePrompt(lang);
-        const tokens: number[] = [];
-        let text = '';
-        while (tokens.length < MAX_TOKENS) {
-          const { logits, ...present } = await decoder.run({
-            input_ids: new ort.Tensor('int64', BigInt64Array.from(feed, BigInt), [1, feed.length]),
-            ...encoded,
-            ...past,
-          });
-          free(past);
-          past = Object.fromEntries(
-            Object.entries(present).map(([n, t]) => [n.replace('present_', 'past_'), t]),
-          );
-          const next = lastArgmax(logits.data as Float32Array, logits.dims[2]);
-          if (next === COHERE_END) break;
-          tokens.push(next);
-          feed = [next];
-          text = tokenizer.decode(tokens, { skip_special_tokens: true }).trim();
-          if (text) onText(text);
-        }
-        return text;
+        const heard: Transcript[] = [];
+        for (const lang of langs) heard.push(await decode(encoded, lang, signal));
+        return heard;
       } finally {
-        free(past);
         free(encoded);
       }
     },

@@ -13,18 +13,21 @@ import {
   timingsMarkdown,
   type LabLine,
 } from '@/lib/device/lab-lines';
+import { hearClip } from '@/lib/device/hear';
 import { downloadBytes, type CaptionModel } from '@/lib/device/models';
-import type { DeviceEvent, DeviceRequest, SpokenLang } from '@/lib/device/protocol';
+import type { SpokenLang } from '@/lib/device/protocol';
 import {
-  checkSupport,
-  deleteModels,
-  deleteOutdatedModels,
-  storageProblem,
-  type DeviceSupport,
-} from '@/lib/device/support';
-
-type Models =
-  { state: 'off' } | { state: 'loading'; loadedBytes: number } | { state: 'ready'; loadMs: number };
+  loadModels,
+  removeModels,
+  unloadModels,
+  useDeviceModels,
+  type DeviceModels,
+} from '@/lib/device/runtime';
+import type { DeviceSupport } from '@/lib/device/support';
+import { deviceProvider } from '@/lib/engines/device';
+import { pickDirection } from '@/lib/pipeline/direction';
+import { DEFAULT_ENDPOINTS } from '@/lib/settings/engine-settings';
+import { useDeviceSupport } from '../on-device-hooks';
 
 /** What is feeding the speech detector. `stop` lets a line in progress finish first. */
 interface Input {
@@ -43,11 +46,13 @@ const CAPTION_CHOICES = [
   { value: 'full', label: 'Full' },
 ] as const satisfies readonly { value: CaptionModel; label: string }[];
 
+const translator = deviceProvider.translate(DEFAULT_ENDPOINTS);
+
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export function OmniLab() {
-  const [support, setSupport] = useState<DeviceSupport | null>(null);
-  const [models, setModels] = useState<Models>({ state: 'off' });
+  const support = useDeviceSupport();
+  const models = useDeviceModels();
   const [captions, setCaptions] = useState<CaptionModel>('nano');
   const [lang, setLang] = useState<SpokenLang>('auto');
   const [input, setInput] = useState<Input['kind'] | 'opening' | null>(null);
@@ -55,72 +60,49 @@ export function OmniLab() {
   const [note, setNote] = useState<string | null>(null);
   const [lines, dispatch] = useReducer(labReducer, []);
 
-  const worker = useRef<Worker | null>(null);
   const current = useRef<Input | null>(null);
-  const mounted = useRef(false);
+  /** Aborts when the page is left. */
+  const visit = useRef(new AbortController());
   const nextId = useRef(1);
   const spoken = useRef<SpokenLang>(lang);
 
   useEffect(() => {
-    let gone = false;
-    mounted.current = true;
-    checkSupport().then(
-      (s) => !gone && setSupport(s),
-      (err) => !gone && setSupport({ ok: false, reason: messageOf(err) }),
-    );
+    const left = new AbortController();
+    visit.current = left;
     return () => {
-      gone = true;
-      mounted.current = false;
+      left.abort(); // first, so no waiting line loads the models again
       void current.current?.stop();
       current.current = null;
-      worker.current?.terminate();
-      worker.current = null;
+      unloadModels();
     };
   }, []);
 
-  const unload = () => {
-    worker.current?.terminate();
-    worker.current = null;
-    setModels({ state: 'off' });
-  };
-
-  const load = async () => {
-    setProblem(null);
-    setNote(null);
-    setModels({ state: 'loading', loadedBytes: 0 });
-    try {
-      await deleteOutdatedModels();
-      const full = await storageProblem(downloadBytes(captions));
-      if (full) throw new Error(full);
-      await navigator.storage.persist();
-    } catch (err) {
-      setProblem(messageOf(err));
-      setModels({ state: 'off' });
-      return;
-    }
-    const w = new Worker(new URL('../../lib/device/worker.ts', import.meta.url), {
-      type: 'module',
-    });
-    worker.current = w;
-    const fail = (message: string) => {
-      setProblem(message);
-      unload();
-    };
-    w.onerror = (e) => fail(e.message || "The models' worker failed to start.");
-    w.onmessage = ({ data }: MessageEvent<DeviceEvent>) => {
-      if (data.type === 'progress') setModels({ state: 'loading', loadedBytes: data.loadedBytes });
-      else if (data.type === 'ready') setModels({ state: 'ready', loadMs: data.loadMs });
-      else if (data.type === 'load-error') fail(data.message);
-      else dispatch({ type: 'event', event: data, at: performance.now() });
-    };
-    w.postMessage({ type: 'load', captions } satisfies DeviceRequest);
-  };
-
-  const onClip = useCallback(({ audio, durationMs }: Clip) => {
+  const onClip = useCallback(async ({ audio, durationMs }: Clip) => {
     const id = nextId.current++;
+    const { signal } = visit.current;
+    const lang = spoken.current;
     dispatch({ type: 'add', line: { id, audioMs: durationMs, endedAt: performance.now() } });
-    const request: DeviceRequest = { type: 'line', id, audio, lang: spoken.current };
-    worker.current?.postMessage(request);
+    const showTranslation = (text: string, done: boolean) =>
+      dispatch({ type: 'translation', id, text, done, at: performance.now() });
+    try {
+      const { text, language } = await hearClip(audio, lang, undefined, signal);
+      dispatch({ type: 'caption', id, text, at: performance.now() });
+      if (!text) return;
+      let soFar = '';
+      const translation = await translator.translate(
+        {
+          text,
+          ...pickDirection({ source: 'auto', target: 'en' }, language ?? lang),
+          context: [],
+          glossary: [],
+        },
+        (delta) => showTranslation((soFar += delta), false),
+        signal,
+      );
+      showTranslation(translation, true);
+    } catch (err) {
+      dispatch({ type: 'error', id, message: messageOf(err) });
+    }
   }, []);
 
   /** Runs `open` and feeds its stream to the speech detector until it is stopped. */
@@ -131,11 +113,14 @@ export function OmniLab() {
     setProblem(null);
     setNote(null);
     setInput('opening');
+    const { signal } = visit.current;
     let source: Awaited<ReturnType<typeof open>> | null = null;
     try {
       source = await open();
       const { close } = source;
-      const recorder = await SpeechRecorder.create(source.stream, loadVadSettings(), { onClip });
+      const recorder = await SpeechRecorder.create(source.stream, loadVadSettings(), {
+        onClip: (clip) => void onClip(clip),
+      });
       const self: Input = {
         kind,
         stop: async () => {
@@ -144,7 +129,7 @@ export function OmniLab() {
           close();
         },
       };
-      if (!mounted.current) return void (await self.stop()); // left the page meanwhile
+      if (signal.aborted) return void (await self.stop()); // left the page meanwhile
       current.current = self;
       await recorder.start();
       source.begin?.();
@@ -212,14 +197,19 @@ export function OmniLab() {
     }
   };
 
-  const removeModels = async () => {
-    unload();
-    const removed = await deleteModels();
-    setNote(removed ? 'Deleted the models from this browser.' : 'No models were saved.');
+  const load = () => {
+    setNote(null);
+    void loadModels(captions); // a failure shows in the models' state
+  };
+
+  const remove = async () => {
+    await removeModels();
+    setNote('Deleted the models from this browser.');
   };
 
   const ready = models.state === 'ready';
   const waiting = lines.filter((l) => !isFinished(l)).length;
+  const busy = input !== null || waiting > 0;
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-8">
@@ -238,8 +228,8 @@ export function OmniLab() {
           className="self-start"
           value={captions}
           onChange={(value) => {
-            if (value === captions || input !== null || waiting > 0) return;
-            unload();
+            if (value === captions || busy) return;
+            unloadModels();
             setCaptions(value);
           }}
           options={CAPTION_CHOICES}
@@ -250,15 +240,12 @@ export function OmniLab() {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="primary"
-            disabled={!support?.ok || models.state !== 'off'}
-            onClick={() => void load()}
+            disabled={!support?.ok || models.state === 'loading' || ready}
+            onClick={load}
           >
             Load models
           </Button>
-          <Button
-            disabled={models.state === 'loading' || input !== null}
-            onClick={() => void removeModels()}
-          >
+          <Button disabled={models.state === 'loading' || busy} onClick={() => void remove()}>
             Delete models
           </Button>
         </div>
@@ -344,29 +331,30 @@ export function OmniLab() {
   );
 }
 
-function modelStatus(support: DeviceSupport | null, models: Models, bytes: number): string {
-  const gb = (n: number) => (n / 1e9).toFixed(1);
+function modelStatus(support: DeviceSupport | null, models: DeviceModels, bytes: number): string {
   if (!support) return 'Checking this computer…';
   if (!support.ok) return support.reason;
-  if (models.state === 'ready') return `Ready on ${support.gpu}, in ${seconds(models.loadMs)}.`;
-  if (models.state === 'off') {
-    return `GPU: ${support.gpu}. Downloads ${gb(bytes)} GB once, then reuses it.`;
+  switch (models.state) {
+    case 'loading':
+      return `Loading ${models.percent}%`;
+    case 'ready':
+      return `Ready on ${support.gpu}.`;
+    case 'failed':
+      return models.reason;
+    case 'off':
+      return `GPU: ${support.gpu}. Downloads ${(bytes / 1e9).toFixed(1)} GB once, then reuses it.`;
   }
-  return models.loadedBytes < bytes * 0.99
-    ? `Loading ${gb(models.loadedBytes)} of ${gb(bytes)} GB…`
-    : 'Preparing the models…';
 }
 
 function Medians({ lines }: { lines: LabLine[] }) {
   const stats = [
-    ['First caption word', median(lines.map((l) => l.captionFirstMs))],
     ['Caption', median(lines.map((l) => l.captionMs))],
     ['Translation starts', median(lines.map((l) => l.translationFirstMs))],
     ['Translation', median(lines.map((l) => l.translationMs))],
   ] as const;
   return (
     <div>
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <dl className="grid grid-cols-3 gap-3">
         {stats.map(([name, ms]) => (
           <div key={name}>
             <dt className="text-xs text-ink-muted">{name}</dt>
@@ -385,13 +373,11 @@ function LineResult({ line }: { line: LabLine }) {
   return (
     <li className="border-t border-line pt-3">
       <p className="text-xs text-ink-muted tabular-nums">
-        {seconds(line.audioMs)} of speech · waited {seconds(line.waitedMs)} · caption{' '}
-        {seconds(line.captionMs)} · translation starts {seconds(line.translationFirstMs)}, ends{' '}
-        {seconds(line.translationMs)}
+        {seconds(line.audioMs)} of speech · caption {seconds(line.captionMs)} · translation starts{' '}
+        {seconds(line.translationFirstMs)}, ends {seconds(line.translationMs)}
       </p>
       <p className="mt-1">{line.caption || (line.captionMs !== undefined && 'No speech heard.')}</p>
       <p className="text-ink-muted">{line.translation}</p>
-      {line.unsure && <p className="text-xs text-ink-muted">Check the day of the week.</p>}
       {line.error && <p className="text-sm text-danger">{line.error}</p>}
     </li>
   );

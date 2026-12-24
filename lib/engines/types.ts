@@ -1,6 +1,7 @@
 // What the pipeline and summary need from whoever does the work: the app's own server
 // (`server`), an OpenAI-compatible URL the browser calls directly (`endpoint`) or models
-// running in the browser (`device`, Phase 3). The user picks one per task.
+// running in the browser (`device`). The user picks one of the first two per task, or switches
+// everything to the device.
 import type { Lang } from '@/lib/languages';
 import type { EndpointSettings } from '@/lib/settings/engine-settings';
 import type { GlossaryEntry, TranscriptionResult, TranslationContextItem } from '@/lib/types';
@@ -13,7 +14,7 @@ export type EngineStatus =
   | { state: 'ready' }
   /** The server has no upstream configured for this task. */
   | { state: 'not_configured' }
-  /** It can't run here (not built yet, unsupported device). */
+  /** It can't run here (models not downloaded, unsupported device). */
   | { state: 'unavailable'; reason: string }
   /** It should work but doesn't (server down, passcode needed). */
   | { state: 'error'; reason: string; needsPasscode?: boolean };
@@ -96,8 +97,6 @@ export interface EngineProvider {
   readonly id: EngineId;
   /** Shown in Processing settings and the status tooltip. */
   readonly label: string;
-  /** False while it is listed as "coming soon"; picking it then makes every call fail. */
-  readonly built: boolean;
   speech(endpoints: EndpointSettings): SpeechEngine;
   translate(endpoints: EndpointSettings): TranslateEngine;
   summary(endpoints: EndpointSettings): SummaryEngine;

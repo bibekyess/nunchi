@@ -45,6 +45,8 @@ export interface SummaryRun {
 
 export interface SummaryOptions {
   signal?: AbortSignal;
+  /** Splits the transcript into smaller parts than usual, for a model with less room. */
+  chunkChars?: number;
   /** Called after a long transcript's parts are summarized, before the merge starts. */
   onPartsDone?: (count: number, ms: number) => void;
 }
@@ -73,9 +75,9 @@ export async function startSummary(
   chat: ChatModel,
   input: SummarizePromptInput,
   lines: string[],
-  { signal, onPartsDone }: SummaryOptions = {},
+  { signal, chunkChars, onPartsDone }: SummaryOptions = {},
 ): Promise<SummaryRun> {
-  const chunks = chunkLines(lines);
+  const chunks = chunkLines(lines, chunkChars);
   let messages: ChatMessage[];
   if (chunks.length === 1) {
     messages = buildSummarizeMessages(input, chunks[0]);

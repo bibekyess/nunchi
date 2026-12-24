@@ -8,16 +8,27 @@ import {
   type LabLine,
 } from '@/lib/device/lab-lines';
 import { digitsForKoreanNumbers } from '@/lib/device/korean-numbers';
-import { firstLine, maxTranslationTokens } from '@/lib/device/limits';
-import { captionLang } from '@/lib/device/caption-lang';
-import { coherePrompt, lastArgmax } from '@/lib/device/cohere-prompt';
+import { coherePrompt, topToken } from '@/lib/device/cohere-prompt';
 import { CAPTION_MODELS, downloadBytes, isOutdated } from '@/lib/device/models';
-import type { DeviceEvent } from '@/lib/device/protocol';
-import { checkSupport, storageProblem } from '@/lib/device/support';
+import { storageProblem } from '@/lib/device/storage';
+import { checkSupport, isPhoneOrTablet } from '@/lib/device/support';
+import { maxTranslationTokens, translationMessages } from '@/lib/device/translate';
 import { checkWeekdays } from '@/lib/device/weekdays';
 
 const run = (actions: LabAction[]) => actions.reduce(labReducer, [] as LabLine[]);
-const at = (time: number, event: DeviceEvent): LabAction => ({ type: 'event', event, at: time });
+const caption = (id: number, at: number, text: string): LabAction => ({
+  type: 'caption',
+  id,
+  text,
+  at,
+});
+const translation = (id: number, at: number, text: string, done = true): LabAction => ({
+  type: 'translation',
+  id,
+  text,
+  done,
+  at,
+});
 const add = (id: number, endedAt: number): LabAction => ({
   type: 'add',
   line: { id, audioMs: 4000, endedAt },
@@ -27,16 +38,11 @@ describe('lab lines', () => {
   it('times each stage from the end of the line and keeps the first word', () => {
     const [line] = run([
       add(1, 1000),
-      at(1100, { type: 'start', id: 1 }),
-      at(1500, { type: 'caption', id: 1, text: '안녕', done: false }),
-      at(1700, { type: 'caption', id: 1, text: '안녕하세요', done: false }),
-      at(2000, { type: 'caption', id: 1, text: '안녕하세요.', done: true }),
-      at(2300, { type: 'translation', id: 1, text: 'Hello', done: false }),
-      at(2400, { type: 'translation', id: 1, text: 'Hello.', done: true }),
+      caption(1, 2000, '안녕하세요.'),
+      translation(1, 2300, 'Hello', false),
+      translation(1, 2400, 'Hello.'),
     ]);
     expect(line).toMatchObject({
-      waitedMs: 100,
-      captionFirstMs: 500,
       captionMs: 1000,
       translationFirstMs: 1300,
       translationMs: 1400,
@@ -47,16 +53,15 @@ describe('lab lines', () => {
   });
 
   it('updates only its own line', () => {
-    const lines = run([add(1, 0), add(2, 0), at(5, { type: 'start', id: 2 })]);
-    expect(lines.map((l) => l.waitedMs)).toEqual([undefined, 5]);
+    const lines = run([add(1, 0), add(2, 0), caption(2, 5, '네.')]);
+    expect(lines.map((l) => l.captionMs)).toEqual([undefined, 5]);
   });
 
   it('finishes a silent line and a failed one, but not one still translating', () => {
-    const silent = run([add(1, 0), at(9, { type: 'caption', id: 1, text: '', done: true })]);
-    const failed = run([add(1, 0), at(9, { type: 'line-error', id: 1, message: 'lost' })]);
-    const busy = run([add(1, 0), at(9, { type: 'caption', id: 1, text: '네.', done: true })]);
+    const silent = run([add(1, 0), caption(1, 9, '')]);
+    const failed = run([add(1, 0), { type: 'error', id: 1, message: 'lost' }]);
+    const busy = run([add(1, 0), caption(1, 9, '네.'), translation(1, 12, 'Ye', false)]);
     expect([silent, failed, busy].map(([l]) => isFinished(l))).toEqual([true, true, false]);
-    expect(silent[0].captionFirstMs).toBeUndefined();
   });
 
   it('takes medians, skipping lines without the time', () => {
@@ -66,14 +71,10 @@ describe('lab lines', () => {
   });
 
   it('copies timings without anything that was said', () => {
-    const lines = run([
-      add(1, 0),
-      at(2000, { type: 'caption', id: 1, text: '비밀', done: true }),
-      at(2500, { type: 'translation', id: 1, text: 'secret', done: true }),
-    ]);
+    const lines = run([add(1, 0), caption(1, 2000, '비밀'), translation(1, 2500, 'secret')]);
     const text = timingsMarkdown(lines, { gpu: 'intel xe-lpg', captions: 'nano', pauseMs: 600 });
     expect(text).toContain('GPU: intel xe-lpg. Captions: nano. 1 lines, 0 failed.');
-    expect(text).toContain('| 1 | 4.0 s | – | 2.0 s | 2.0 s | 2.5 s | 2.5 s |');
+    expect(text).toContain('| 1 | 4.0 s | 2.0 s | 2.5 s | 2.5 s |');
     expect(text).not.toMatch(/비밀|secret/);
   });
 });
@@ -86,16 +87,11 @@ describe('caption prompt', () => {
   });
 
   it('reads the scores of the last position only', () => {
-    expect(lastArgmax([9, 0, 0, 0, 1, 5], 3)).toBe(2);
-    expect(lastArgmax([-3, -1, -2], 3)).toBe(1);
+    expect(topToken([9, 0, 0, 0, 1, 5], 3).token).toBe(2);
+    const { token, logProb } = topToken([0, Math.log(3), -Infinity], 3);
+    expect(token).toBe(1);
+    expect(Math.exp(logProb)).toBeCloseTo(0.75);
   });
-});
-
-it('reads the language off the caption, allowing for English words in Korean speech', () => {
-  expect(captionLang('Why is it like that?')).toBe('en');
-  expect(captionLang('그러면 어떻게 해야 돼?')).toBe('ko');
-  expect(captionLang('API 서버 deploy 했어요.')).toBe('ko');
-  expect(captionLang('We met at 강남 with the whole team.')).toBe('en');
 });
 
 describe('Korean amounts for the translation model', () => {
@@ -153,9 +149,18 @@ it('spots saved files of models no longer used', () => {
   }
 });
 
-it('keeps only the first line of a translation', () => {
-  expect(firstLine('\n네, 좋습니다. \n\nMore natural: 네.')).toBe('네, 좋습니다.');
-  expect(firstLine('')).toBe('');
+it('adds the glossary terms said in a line, in either language', () => {
+  const glossary = [
+    { term: '지민', translation: 'Jimin' },
+    { term: '배포', translation: 'rollout' },
+    { term: 'QA' },
+  ];
+  const [ko] = translationMessages('지민 씨가 QA를 맡아요.', 'ko', glossary);
+  expect(ko.content).toContain('지민 translates to Jimin');
+  expect(ko.content).not.toContain('rollout');
+  const [en] = translationMessages('Jimin will do it.', 'en', glossary);
+  expect(en.content).toContain('Jimin translates to 지민');
+  expect(translationMessages('네.', 'ko', glossary)[0].content).not.toContain('Reference');
 });
 
 it('limits a translation by the length of its line', () => {
@@ -185,6 +190,15 @@ describe('support', () => {
       expect.stringContaining('No usable graphics'),
       expect.stringContaining('shader-f16'),
     ]);
+  });
+
+  it('knows phones and tablets, including iPads that call themselves Macs', () => {
+    const is = (userAgent: string, maxTouchPoints = 0) =>
+      isPhoneOrTablet({ userAgent, maxTouchPoints } as Navigator);
+    expect(is('Mozilla/5.0 (Linux; Android 16; Pixel 7) Mobile Safari/537.36', 5)).toBe(true);
+    expect(is('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe(true);
+    expect(is('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe(false);
+    expect(is('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10)).toBe(false);
   });
 
   it('refuses when the browser allows too little storage', async () => {

@@ -7,9 +7,7 @@ async function openProcessing(page: Page) {
   return dialog;
 }
 
-test('processing: every task defaults to the server; on-device is coming soon', async ({
-  page,
-}) => {
+test('processing: every task defaults to the server', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Servers ready')).toBeVisible();
 
@@ -18,7 +16,7 @@ test('processing: every task defaults to the server; on-device is coming soon', 
     const group = dialog.getByRole('radiogroup', { name: task });
     await expect(group.getByRole('radio', { name: 'Server', exact: true })).toBeChecked();
     await expect(group.getByRole('radio', { name: 'Custom', exact: true })).toBeEnabled();
-    await expect(group.getByRole('radio', { name: 'This device (Coming soon)' })).toBeDisabled();
+    await expect(group.getByRole('radio')).toHaveCount(2);
   }
   await expect(dialog.getByText('Ready')).toHaveCount(3);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -33,21 +31,16 @@ test('processing: every task defaults to the server; on-device is coming soon', 
 
 test('processing: a choice survives a reload', async ({ page }) => {
   await page.goto('/');
-  // A choice that isn't built yet (e.g. saved by a newer version): shown, flagged, never
-  // quietly replaced by the server.
-  await page.evaluate(() =>
-    localStorage.setItem(
-      'nunchi.engines',
-      JSON.stringify({ speech: 'server', translate: 'server', summary: 'device' }),
-    ),
-  );
-  await page.reload();
-  await expect(page.getByRole('status').getByText('Summary coming soon')).toBeVisible();
-
   let dialog = await openProcessing(page);
   const summary = dialog.getByRole('radiogroup', { name: 'Summary' });
-  await expect(summary.getByRole('radio', { name: 'This device (Coming soon)' })).toBeChecked();
-  await expect(dialog.getByText("This device isn't available yet")).toBeVisible();
+  await summary.getByRole('radio', { name: 'Custom', exact: true }).click();
+  await dialog.getByLabel('Server URL').fill('http://localhost:9/v1');
+  await dialog.getByLabel('Model').fill('my-model');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await page.reload();
+  dialog = await openProcessing(page);
+  await expect(summary.getByRole('radio', { name: 'Custom', exact: true })).toBeChecked();
+  await expect(dialog.getByLabel('Model')).toHaveValue('my-model');
 
   // Pick the server again and save: that choice is what comes back after a reload.
   await summary.getByRole('radio', { name: 'Server', exact: true }).click();

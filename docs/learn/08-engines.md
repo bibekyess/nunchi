@@ -3,11 +3,11 @@
 Each of the three tasks (speech to text, translation, summary) can run on a different
 **engine**, chosen per device in the **Processing** dialog:
 
-| Engine id  | Label       | Who does the work                                                                  | Status                  |
-| ---------- | ----------- | ---------------------------------------------------------------------------------- | ----------------------- |
-| `server`   | Server      | this app's `/api/*` routes → the GPU servers                                       | built                   |
-| `endpoint` | Custom      | any OpenAI-compatible server the user enters, **called directly from the browser** | built                   |
-| `device`   | This device | models running in the browser on WebGPU                                            | planned ("coming soon") |
+| Engine id  | Label     | Who does the work                                                                  | Status |
+| ---------- | --------- | ---------------------------------------------------------------------------------- | ------ |
+| `server`   | Server    | this app's `/api/*` routes → the GPU servers                                       | built  |
+| `endpoint` | Custom    | any OpenAI-compatible server the user enters, **called directly from the browser** | built  |
+| `device`   | On-device | models running in the browser on WebGPU; one switch for all three tasks            | built  |
 
 This chapter shows how the code is arranged so that adding an engine doesn't touch the
 pipeline. It's the clearest example in the repo of **ports and adapters** (chapter 12).
@@ -28,9 +28,9 @@ Background and research are in [`../ENGINES-PLAN.md`](../ENGINES-PLAN.md).
  │ Registry (lib/engines/registry.ts): settings → { speech, translate, summary }│
  └───────┬───────────────────────────┬─────────────────────────────┬──────────┘
          ▼                           ▼                             ▼
-  serverProvider              endpointProvider               comingSoonProvider('device')
-  lib/engines/server.ts       lib/engines/endpoint.ts        every call fails "unavailable"
-  fetch('/api/…')             lib/core/* + OpenAI client
+  serverProvider              endpointProvider               deviceProvider
+  lib/engines/server.ts       lib/engines/endpoint.ts        lib/engines/device.ts
+  fetch('/api/…')             lib/core/* + OpenAI client    lib/device/runtime.ts → a Web Worker
          │                    in the browser
          ▼
   app/api/* routes  ──► lib/core/* + OpenAI client on the server
@@ -50,7 +50,8 @@ fallback) is written once, against the model interfaces. It then runs:
   (`lib/server/llm.ts`, `lib/server/speaches.ts`),
 - **in the browser** for the Custom engine: `endpoint.ts` passes a client built from the
   user's settings,
-- **in a Web Worker** for the future device engine.
+- **in the browser, with the models in a Web Worker** for the device engine: it passes a
+  `ChatModel` that sends jobs to the worker.
 
 ENGINES-PLAN.md shows the same idea:
 
@@ -86,8 +87,8 @@ interface SummaryEngine extends EngineBase {
 Things to notice:
 
 - **`transcribe` takes raw samples** (`Float32Array`), not a WAV file. Each engine encodes what
-  its transport needs: the server engine makes a WAV for `/api/transcribe`, and a future
-  in-browser Whisper would use the samples directly (DECISIONS.md, Engines Phase 0 and the
+  its transport needs: the server engine makes a WAV for `/api/transcribe`, and
+  the device engine uses the samples directly (DECISIONS.md, Engines Phase 0 and the
   hardening pass).
 - **Streaming via a callback** (`onDelta`) plus a final `Promise<string>` with the full text.
   Callers get both live updates and the complete result.
@@ -107,17 +108,17 @@ Things to notice:
 const PROVIDERS: Record<EngineId, EngineProvider> = {
   server: serverProvider,
   endpoint: endpointProvider,
-  device: comingSoonProvider('device', 'This device'),
+  device: deviceProvider,
 };
 ```
 
-An `EngineProvider` (`types.ts:91`) has a label, a `built` flag, and a factory per task.
+An `EngineProvider` (`types.ts:91`) has a label and a factory per task.
 `buildEngines(choice, endpoints)` (line 58) picks one provider per task.
 
 `Record<EngineId, EngineProvider>` forces the table to have an entry for **every** engine id.
 Add `'webgpu'` to `ENGINE_IDS` and TypeScript reports the missing entry. The comment says it:
-_"A new engine is one entry here."_ Labels, the "coming soon" list (`BUILT_ENGINES`) and the
-dialog are all derived from this table.
+_"A new engine is one entry here."_ Labels come from this table; `TASK_ENGINES`
+lists the two the user picks per task.
 
 ### Read per job, not once
 
@@ -127,11 +128,15 @@ restart.
 
 ### No silent fallback
 
-`comingSoonProvider` (line 21) stands in for an engine that isn't built yet. That covers a
-choice saved by a newer version of the app, or a hand-edited localStorage. Every call
-**fails** with an `unavailable` error. It never quietly sends the work to the server instead.
-The comment and DECISIONS.md (Engines Phase 1) explain why: _"someone who picked on-device
-processing may not want their audio sent anywhere."_ Here privacy beats convenience.
+When on-device models are missing or broken, every call **fails** with an `unavailable` error. It
+never quietly sends the work to the server instead: someone who picked on-device processing may
+not want their audio sent anywhere. Here privacy beats convenience.
+
+### The On-device switch
+
+`lib/settings/on-device.ts` stores the switch apart from the choice per task. While it's on,
+`getEngineChoice()` answers `device` for every task; turning it off uncovers the earlier choice,
+untouched. `lib/device/runtime.ts` gives the worker one job at a time (one GPU), captions first.
 
 ---
 

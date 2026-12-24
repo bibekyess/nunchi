@@ -1,57 +1,40 @@
-import type { DeviceEvent } from './protocol';
-
 /** One line in the lab. Times are ms after the line ended (the speech detector handed it over). */
 export interface LabLine {
   id: number;
   audioMs: number;
   /** performance.now() when the line ended. */
   endedAt: number;
-  waitedMs?: number;
-  captionFirstMs?: number;
   captionMs?: number;
   translationFirstMs?: number;
   translationMs?: number;
   caption: string;
   translation: string;
-  /** The day of the week in the translation may be wrong. */
-  unsure?: boolean;
   error?: string;
 }
 
+/** `at` is performance.now() when it happened. */
 export type LabAction =
   | { type: 'add'; line: Pick<LabLine, 'id' | 'audioMs' | 'endedAt'> }
-  | { type: 'clear' }
-  | { type: 'event'; event: DeviceEvent; at: number };
+  | { type: 'caption'; id: number; text: string; at: number }
+  /** The translation so far, or all of it once `done`. */
+  | { type: 'translation'; id: number; text: string; done: boolean; at: number }
+  | { type: 'error'; id: number; message: string }
+  | { type: 'clear' };
 
 export function labReducer(lines: LabLine[], action: LabAction): LabLine[] {
   if (action.type === 'clear') return [];
   if (action.type === 'add') return [...lines, { ...action.line, caption: '', translation: '' }];
-  const { event, at } = action;
-  if (!('id' in event)) return lines;
   return lines.map((line) => {
-    if (line.id !== event.id) return line;
-    const ms = at - line.endedAt;
-    switch (event.type) {
-      case 'start':
-        return { ...line, waitedMs: ms };
-      case 'caption':
-        return {
-          ...line,
-          caption: event.text,
-          captionFirstMs: line.captionFirstMs ?? (event.text ? ms : undefined),
-          captionMs: event.done ? ms : undefined,
-        };
-      case 'translation':
-        return {
-          ...line,
-          translation: event.text,
-          unsure: event.unsure,
-          translationFirstMs: line.translationFirstMs ?? (event.text ? ms : undefined),
-          translationMs: event.done ? ms : undefined,
-        };
-      case 'line-error':
-        return { ...line, error: event.message };
-    }
+    if (line.id !== action.id) return line;
+    if (action.type === 'error') return { ...line, error: action.message };
+    const ms = action.at - line.endedAt;
+    if (action.type === 'caption') return { ...line, caption: action.text, captionMs: ms };
+    return {
+      ...line,
+      translation: action.text,
+      translationFirstMs: line.translationFirstMs ?? (action.text ? ms : undefined),
+      translationMs: action.done ? ms : undefined,
+    };
   });
 }
 
@@ -72,8 +55,6 @@ export const seconds = (ms: number | null | undefined) =>
   ms === null || ms === undefined ? '–' : `${(ms / 1000).toFixed(1)} s`;
 
 const TIMES = [
-  ['Waited', 'waitedMs'],
-  ['First caption word', 'captionFirstMs'],
   ['Caption', 'captionMs'],
   ['Translation starts', 'translationFirstMs'],
   ['Translation', 'translationMs'],

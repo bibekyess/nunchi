@@ -1,13 +1,16 @@
 'use client';
 
-import { DatabaseZap, KeyRound, MonitorX, RotateCw, TriangleAlert, WifiOff, X } from 'lucide-react';
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { DatabaseZap, KeyRound, MonitorX, RotateCw, TriangleAlert, WifiOff } from 'lucide-react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { needsNetwork } from '@/lib/engines/registry';
-import { useEngineSettings } from '@/lib/settings/use-engine-settings';
+import { useEndpointSettings, useEngineChoice } from '@/lib/settings/use-engine-settings';
 import { useSessionStore, type SaveProblem } from '@/lib/session/store';
 import { PasscodeForm } from '../PasscodeForm';
-import { Button, cx, IconButton } from '../ui';
+import { useIsOnDevice } from '../on-device-hooks';
+import { Button } from '../ui';
+import { Banner } from './Banner';
 import { useController } from './controller-context';
+import { OnDeviceBanner } from './OnDeviceBanner';
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener('online', cb);
@@ -16,56 +19,6 @@ function subscribeOnline(cb: () => void) {
     window.removeEventListener('online', cb);
     window.removeEventListener('offline', cb);
   };
-}
-
-type BannerTone = 'neutral' | 'accent' | 'warn' | 'danger';
-
-// Tints are layered over a solid surface: the soft tones are translucent in dark mode, and
-// transcript text scrolling under the glass bar must not show through.
-const TONES: Record<BannerTone, string> = {
-  neutral: 'border-line text-ink [--tint:transparent]',
-  accent: 'border-transparent text-accent-ink [--tint:var(--lavender)]',
-  warn: 'border-transparent text-warn-ink [--tint:var(--warn-soft)]',
-  danger: 'border-transparent text-danger-ink [--tint:var(--danger-soft)]',
-};
-
-/** A tinted notice under the toolbar (inside the glass top bar, so no blur of its own). */
-function Banner({
-  tone,
-  icon,
-  children,
-  onDismiss,
-}: {
-  tone: BannerTone;
-  icon: ReactNode;
-  children: ReactNode;
-  onDismiss?: () => void;
-}) {
-  return (
-    <div
-      className={cx(
-        'mb-2 flex animate-slide-down-in items-center gap-3 rounded-2xl border bg-surface bg-[image:linear-gradient(var(--tint),var(--tint))] py-1.5 pl-4 text-sm shadow-sm',
-        onDismiss ? 'pr-1' : 'pr-2',
-        TONES[tone],
-      )}
-      role="alert"
-    >
-      <span className="flex shrink-0 [&>svg]:h-4 [&>svg]:w-4" aria-hidden>
-        {icon}
-      </span>
-      <div className="flex min-h-11 flex-1 flex-wrap items-center gap-x-3 gap-y-1">{children}</div>
-      {onDismiss && (
-        <IconButton
-          label="Dismiss"
-          variant="ghost"
-          onClick={onDismiss}
-          className="enabled:text-current"
-        >
-          <X className="h-4 w-4" aria-hidden />
-        </IconButton>
-      )}
-    </div>
-  );
 }
 
 const SAVE_PROBLEM_TEXT: Record<SaveProblem, string> = {
@@ -90,7 +43,8 @@ export function Banners() {
     () => true,
   );
   // On-device engines keep working offline; only warn when something waits for the network.
-  const usesNetwork = useEngineSettings((s) => needsNetwork(s.choice, s.endpoints));
+  const usesNetwork = needsNetwork(useEngineChoice(), useEndpointSettings());
+  const onDevice = useIsOnDevice();
 
   // The interruption notice clears itself after a while; listening already restarted.
   useEffect(() => {
@@ -101,6 +55,7 @@ export function Banners() {
 
   return (
     <>
+      {onDevice && <OnDeviceBanner />}
       {!online && usesNetwork && (
         <Banner tone="warn" icon={<WifiOff />}>
           <span>Offline. Speech is kept and sent when the connection returns.</span>

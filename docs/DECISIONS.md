@@ -2,6 +2,32 @@
 
 Changes to, or details not covered by, the implementation plan. Newest first.
 
+## 2026-12-24 — The On-device switch
+
+Step 1 of `OMNI-PLAN.md`: captions, translation and summary from models in the browser.
+
+- **Stored apart from the choice per task** (`nunchi.onDevice`), so turning it off brings the
+  Server or Custom setup back exactly. While it's on, `getEngineChoice()` says `device` for
+  everything; nothing else in the pipeline knows about the switch.
+- **Never a server.** Missing or broken models fail with a message. The switch is locked while
+  listening, and another tab can turn it on for this one but not off.
+- **Downloads only on a click.** Saved models load by themselves when a session opens.
+- **One GPU, one job at a time:** captions, then translation, then summary
+  (`lib/util/priority-queue.ts`). A running job isn't interrupted for a caption, so a summary asks
+  you to pause listening first.
+- **An error replaces the worker,** since the GPU may be gone; the next line loads it again.
+- **Clips under 4 s in auto mode are heard as Korean and as English,** and the surer transcript
+  wins, with a bonus for the language of the line before. On 52 one-second FLEURS clips, half with
+  talk mixed in, detection got the language right 37 times (its misses were often Japanese). Both
+  languages got 41; with the bonus, 46 when the language stays the same and 34 when it changes. At
+  two seconds: detection 51 of 52, both languages 52. It costs one more decoding, 0.3 to 0.7 s.
+- **Merging a short clip with the line before was worse:** one language took over and the short
+  line went missing. Playing the clip twice in a row didn't help either.
+- **Live drafts and rejoining are off on the device:** drafts would keep the GPU busy, and the model
+  gives no word timings.
+- **The summary uses Hy-MT3 for now.** It is a translation model, so expect poor summaries until a
+  general model replaces it.
+
 ## 2026-12-24 — On-device lab (`/lab/omni`)
 
 Step 0 of `OMNI-PLAN.md`: a hidden page that runs captions and translation on the laptop's GPU.

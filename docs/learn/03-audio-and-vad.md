@@ -277,7 +277,7 @@ range is asymmetric (-32,768 … +32,767), hence two multipliers.
 1. **Validation.** Only the exact format the app records is accepted (16 kHz, mono, 16-bit
    PCM). Anything else is a clear `400`, instead of an odd error from Speaches.
 2. **One interface for every engine.** `SpeechModel.transcribe(audio: Float32Array)` takes
-   samples, not files. On-device engines (planned) will take the samples directly, while HTTP
+   samples, not files. The on-device engine takes the samples directly, while HTTP
    engines encode a WAV internally. So the server also works with samples.
 
 Re-encoding must give back **exactly the same bytes**, or audio quality would drift. A naive

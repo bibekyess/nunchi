@@ -12,10 +12,11 @@ import {
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { isLang, LANG_CODES, SUPPORTED_LANGS, type Lang } from '@/lib/languages';
+import { isAutoLang, isLang, LANG_CODES, SUPPORTED_LANGS, type Lang } from '@/lib/languages';
 import { useSessionStore } from '@/lib/session/store';
 import { useSummary } from '@/lib/session/use-summary';
 import { LangFlag } from '../LangFlag';
+import { useIsOnDevice } from '../on-device-hooks';
 import { Button, Card, cx, SELECT_PILL } from '../ui';
 
 export function SummaryPanel() {
@@ -24,7 +25,11 @@ export function SummaryPanel() {
   const hasLines = useSessionStore((s) => s.ids.some((id) => s.byId[id].status === 'done'));
   const { phase, streamed, error, generate } = useSummary();
 
-  const [lang, setLang] = useState<Lang>(savedLang ?? 'en');
+  const [picked, setPicked] = useState<Lang>(savedLang ?? 'en');
+  const onDevice = useIsOnDevice();
+  const langs = onDevice ? LANG_CODES.filter(isAutoLang) : LANG_CODES;
+  // A Nepali session's own target isn't offered on the device.
+  const lang = langs.includes(picked) ? picked : 'en';
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -69,10 +74,10 @@ export function SummaryPanel() {
             <select
               aria-label="Summary language"
               value={lang}
-              onChange={(e) => isLang(e.target.value) && setLang(e.target.value)}
+              onChange={(e) => isLang(e.target.value) && setPicked(e.target.value)}
               disabled={working}
             >
-              {LANG_CODES.map((l) => (
+              {langs.map((l) => (
                 <option key={l} value={l}>
                   {SUPPORTED_LANGS[l].nativeName}
                 </option>

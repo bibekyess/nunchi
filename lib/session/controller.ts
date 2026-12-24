@@ -54,9 +54,11 @@ export class SessionController {
       speech: () => getEngines().speech,
       options: () => this.queue.draftOptions(),
       previousText: () => this.queue.lastSource(),
-      // Drafts are extra work: skip them offline, or while real lines wait to be transcribed.
+      // Drafts are extra work: skip them offline, while real lines wait to be transcribed, or on
+      // the device, where one GPU does everything.
       canRun: () =>
         this.livePreviewEnabled &&
+        getEngines().speech.id !== 'device' &&
         (!getEngines().speech.needsNetwork || navigator.onLine) &&
         this.queue.activeTranscriptions < CONCURRENCY,
       onDraft: (text) => this.store.setLiveDraft(text),

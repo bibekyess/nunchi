@@ -1,5 +1,3 @@
-import { isOutdated, MODEL_CACHE } from './models';
-
 export type DeviceSupport = { ok: true; gpu: string } | { ok: false; reason: string };
 
 interface GpuAdapterLike {
@@ -31,20 +29,11 @@ export async function checkSupport(nav: Navigator = navigator): Promise<DeviceSu
   return { ok: true, gpu: name || 'unknown' };
 }
 
-/** Why the download won't fit, or null. Files that are already saved don't count against it. */
-export async function storageProblem(needed: number, storage: StorageManager = navigator.storage) {
-  const { quota = 0, usage = 0 } = await storage.estimate();
-  if (quota >= needed) return null;
-  const gb = (n: number) => (n / 1e9).toFixed(1);
-  return `The models need ${gb(needed)} GB, but this browser allows ${gb(quota)} GB (${gb(usage)} GB used).`;
+/**
+ * Phones and tablets don't have the memory for the models, so they never see the switch. iPads
+ * call themselves Macs, but a Mac has no touch screen.
+ */
+export function isPhoneOrTablet(nav: Navigator = navigator): boolean {
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent)) return true;
+  return /Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1;
 }
-
-/** Frees the space of models we no longer use. */
-export async function deleteOutdatedModels() {
-  if (!(await caches.has(MODEL_CACHE))) return;
-  const cache = await caches.open(MODEL_CACHE);
-  const old = (await cache.keys()).filter((request) => isOutdated(request.url));
-  await Promise.all(old.map((request) => cache.delete(request)));
-}
-
-export const deleteModels = () => caches.delete(MODEL_CACHE);

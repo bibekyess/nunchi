@@ -69,6 +69,23 @@ const TRANSLATOR_BYTES = 1_085_000_000;
 export const downloadBytes = (captions: CaptionModel) =>
   CAPTION_MODELS[captions].bytes + TRANSLATOR_BYTES;
 
+/** The large files of one choice of caption model: with these saved, loading needs no download. */
+export function modelUrls(captions: CaptionModel): string[] {
+  const { encoderUrl, encoderData, decoderUrl } = CAPTION_MODELS[captions];
+  const translator = fileUrl(
+    TRANSLATOR.repo,
+    TRANSLATOR.revision,
+    `onnx/model_${TRANSLATOR.dtype}.onnx`,
+  );
+  return [
+    encoderUrl,
+    ...(encoderData ? [encoderData.url] : []),
+    decoderUrl,
+    translator,
+    `${translator}_data`,
+  ];
+}
+
 /** Whether a saved file belongs to a model or version we no longer use. */
 export const isOutdated = (url: string) =>
   ![

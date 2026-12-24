@@ -28,6 +28,12 @@ function word(status: EngineStatus): string {
   }
 }
 
+/** Every task on the device shares the same models, so one label covers them all. */
+function onDeviceLabel(status: EngineStatus): string {
+  if (status.state === 'ready') return 'On-device ready';
+  return status.state === 'unavailable' ? status.reason : 'On-device failed';
+}
+
 const LOCKED_HINT =
   "The app's servers need a passcode. Enter it on the home page or in Processing settings, " +
   'or switch to your own servers there.';
@@ -36,6 +42,7 @@ const LOCKED_HINT =
 export function HealthDot({ compact = false }: { compact?: boolean }) {
   const choice = useEngineChoice();
   const statuses = useEngineStatuses(choice, useEndpointSettings());
+  const allDevice = ENGINE_TASKS.every((t) => choice[t] === 'device');
   const allServer = ENGINE_TASKS.every((t) => choice[t] === 'server');
 
   const known = ENGINE_TASKS.every((t) => statuses[t] !== null);
@@ -55,22 +62,25 @@ export function HealthDot({ compact = false }: { compact?: boolean }) {
     ? allServer
       ? 'Checking servers…'
       : 'Checking…'
-    : onlyLocked
-      ? 'Server locked'
-      : tone === 'ok'
-        ? allServer
-          ? 'Servers ready'
-          : 'Ready'
-        : // Only the tasks that need attention, so the label stays short on phones.
-          ENGINE_TASKS.filter((t) => statuses[t]!.state !== 'ready')
-            .map((t) => `${TASK_NAMES[t]} ${word(statuses[t]!)}`)
-            .join(' · ');
+    : allDevice
+      ? onDeviceLabel(statuses.speech!)
+      : onlyLocked
+        ? 'Server locked'
+        : tone === 'ok'
+          ? allServer
+            ? 'Servers ready'
+            : 'Ready'
+          : // Only the tasks that need attention, so the label stays short on phones.
+            ENGINE_TASKS.filter((t) => statuses[t]!.state !== 'ready')
+              .map((t) => `${TASK_NAMES[t]} ${word(statuses[t]!)}`)
+              .join(' · ');
   // Tooltip: which engine does each task and how it is.
-  const detail = ENGINE_TASKS.map(
+  const taskDetail = ENGINE_TASKS.map(
     (t) => `${TASK_NAMES[t]} (${ENGINE_LABELS[choice[t]]}): ${describeStatus(statuses[t]).text}`,
   )
     .concat(list.some(isLocked) ? ['', LOCKED_HINT] : [])
     .join('\n');
+  const detail = allDevice && list[0] && 'reason' in list[0] ? list[0].reason : taskDetail;
 
   if (!compact) {
     const badge = (

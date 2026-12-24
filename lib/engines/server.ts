@@ -382,7 +382,6 @@ export const serverSummary: SummaryEngine = {
 export const serverProvider: EngineProvider = {
   id: 'server',
   label: 'Server',
-  built: true,
   speech: () => serverSpeech,
   translate: () => serverTranslate,
   summary: () => serverSummary,

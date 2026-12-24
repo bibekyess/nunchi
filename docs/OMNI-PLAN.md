@@ -1,6 +1,6 @@
 # Omni plan: a private on-device mode
 
-Status: updated 2026-12-24, replaces the server-first version of 2026-12-23. Nothing is built yet.
+Status: updated 2026-12-24, replaces the server-first version of 2026-12-23. Steps 0 and 1 are built.
 Tracking issue: #7. **Continuing on another computer? Start at [Start here](#start-here).**
 
 ## Goal
@@ -15,7 +15,7 @@ reply in Korean, read slides. When it's off, nunchi is exactly what it is today.
 | ----------------------- | ------------------------------------------------------------------------ |
 | Captions                | Cohere Transcribe 2 Nano, in the browser on WebGPU. No GPU server        |
 | Translation             | Hy-MT3 1.8B, in the browser on WebGPU                                    |
-| Summary, assistant      | A general model such as LFM3-1.7B, loaded only when used. Not built yet  |
+| Summary, assistant      | Hy-MT3 for now; a general model such as LFM3-1.7B should replace it      |
 | Images and Korean voice | Open: they need LFM3-Omni, which has no fast engine we may use yet       |
 | Switch off              | No change at all: Whisper and Qwen on Server or Custom, no new features  |
 | Switch on               | All tasks run on the device. The new features exist only here            |
@@ -269,22 +269,11 @@ Captions still poor on real audio, stop here and keep today's app; the rest depe
 
 Captions and translation, fully on the device.
 
-| Where                                             | What                                                              |
-| ------------------------------------------------- | ----------------------------------------------------------------- |
-| new `lib/device/support.ts`                       | Laptop or phone, WebGPU, memory and storage checks                |
-| new `lib/device/cohere.ts`, `lfm.ts`, `worker.ts` | The two runtimes behind one small interface                       |
-| new `lib/device/scheduler.ts`                     | The GPU queue, with priorities and cancelling                     |
-| new `lib/device/models.ts`                        | Download, progress, storage, delete; file versions pinned         |
-| new `lib/engines/device.ts`, `registry.ts`        | The `device` provider replaces the "coming soon" one              |
-| `lib/engines/types.ts`                            | Statuses for "needs download" and "downloading"                   |
-| `lib/settings/engine-settings.ts`                 | `onDevice` and the caption model; older saved settings still load |
-| Processing dialog, home page                      | The switch; Server and Custom controls hidden while it's on       |
-| Language menu                                     | Korean and English only while it's on                             |
+**Built.** How it works is in `DECISIONS.md` (The On-device switch). Still open:
 
-- Nano can detect the language but doesn't say which it heard, so read it off the text as the Cohere
-  server change does. Clips under 1.5 s are its weak spot.
-- Live drafts re-transcribe about once a second. Off by default on the device until measured.
-- A general model such as LFM3 writes the Summary, in smaller parts than the server uses.
+- The 10-minute session with the network disconnected, and a 30-minute one for heat and battery.
+- The summary runs on Hy-MT3, a translation model. A general model such as LFM3 should replace it.
+- Live drafts stay off on the device until measured.
 
 **Done when** a 10-minute Korean session runs with the network disconnected after setup, and an
 automated test shows no request to `/api/*` or a custom endpoint while the switch is on. The

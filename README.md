@@ -39,8 +39,9 @@ The implementation plan lives in the shared plan doc; decisions made while build
   **Processing** dialog (home header and the session ⋯ menu) picks where speech to text,
   translation and summary run: **Server** (this app's upstreams) or **Custom** (your own
   OpenAI-compatible server, called straight from the browser; see
-  [Use your own server](#use-your-own-server-custom-endpoint)). This device (on-device models)
-  is listed as coming soon.
+  [Use your own server](#use-your-own-server-custom-endpoint)). On a laptop with a WebGPU
+  graphics chip, the **On-device** switch runs all three in the browser instead: Korean and
+  English only, a 1.4 GB download once, and nothing sent to a server.
 
 ## Setup
 

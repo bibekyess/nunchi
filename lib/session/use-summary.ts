@@ -29,6 +29,12 @@ export async function generateSummary(
   const session = sessionStore.getState().session;
   if (!session) return false;
   const engine = getEngine('summary');
+  if (engine.id === 'device' && sessionStore.getState().recorder === 'listening') {
+    // One GPU: the lines being spoken would have to wait for the summary.
+    throw new EngineError('unavailable', 'Pause listening first, then summarize.', {
+      engine: 'device',
+    });
+  }
   let text = '';
   try {
     text = await engine.summarize(
