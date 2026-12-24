@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // Smoke test: real Chromium with a fake microphone playing tests/fixtures/speech-en.wav,
@@ -21,7 +22,8 @@ export default defineConfig({
       args: [
         '--use-fake-ui-for-media-stream',
         '--use-fake-device-for-media-stream',
-        '--use-file-for-fake-audio-capture=tests/fixtures/speech-en.wav',
+        // Absolute: Chrome on Windows does not find a relative path.
+        `--use-file-for-fake-audio-capture=${resolve('tests/fixtures/speech-en.wav')}`,
         '--autoplay-policy=no-user-gesture-required',
       ],
     },
