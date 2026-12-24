@@ -180,6 +180,74 @@ describe('transcribeWithFallback', () => {
     expect(transcribe.mock.calls[0][1]).toMatchObject({ language: 'ne' });
   });
 
+  describe('with a server that reports no language (Cohere Transcribe)', () => {
+    const auto = { language: 'auto' } as const;
+
+    it('reads the language off the text, with one call', async () => {
+      for (const [text, lang] of [
+        ['Is the translation working?', 'en'],
+        ['번역 잘 되고 있나요?', 'ko'],
+        ['오늘 meeting에서 deployment schedule 얘기했어', 'ko'],
+        ['2026', 'ko'], // no letters: the previous line's language
+      ] as const) {
+        const { speech, transcribe } = fakeSpeech(result(text, undefined));
+        const out = await transcribeWithFallback(speech, wav, { ...auto, hint: 'ko' });
+        expect(out.result.language).toBe(lang);
+        expect(transcribe).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it("gives text without letters the previous line's language, or none", async () => {
+      for (const [hint, lang] of [
+        ['en', 'en'],
+        ['ne', undefined], // the session was switched from a Nepali mode to auto
+        [undefined, undefined],
+      ] as const) {
+        const { speech, transcribe } = fakeSpeech(result('2026.', undefined));
+        const out = await transcribeWithFallback(speech, wav, { ...auto, hint });
+        expect(out.result.language).toBe(lang);
+        expect(transcribe).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('retries another script in Korean and trusts the letters over the echoed language', async () => {
+      const { speech, transcribe } = fakeSpeech(result('شكرا', undefined), result('Hello.', 'ko'));
+      const out = await transcribeWithFallback(speech, wav, auto);
+      expect(transcribe.mock.calls[1][1]).toMatchObject({ language: 'ko' });
+      expect(out.result).toMatchObject({ text: 'Hello.', language: 'en' });
+    });
+
+    it('never retries a live draft', async () => {
+      const { speech, transcribe } = fakeSpeech(result('شكرا', undefined));
+      await transcribeWithFallback(speech, wav, { ...auto, partial: true });
+      expect(transcribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends a short clip after a Korean line as Korean, once', async () => {
+      const { speech, transcribe } = fakeSpeech(result('Yes.', 'ko'));
+      const out = await transcribeWithFallback(speech, wav, {
+        ...auto,
+        hint: 'ko',
+        shortClipHintMs: 1500,
+      });
+      expect(transcribe).toHaveBeenCalledTimes(1);
+      expect(transcribe.mock.calls[0][1]).toMatchObject({ language: 'ko' });
+      expect(out.result.language).toBe('en');
+    });
+
+    it('assumes nothing after English, without a hint, or for longer clips', async () => {
+      for (const [hint, audio] of [
+        ['en', wav],
+        [undefined, wav],
+        ['ko', new Float32Array(16 * 1500)],
+      ] as const) {
+        const { speech, transcribe } = fakeSpeech(result('Yes.', undefined));
+        await transcribeWithFallback(speech, audio, { ...auto, hint, shortClipHintMs: 1500 });
+        expect(transcribe.mock.calls[0][1]?.language).toBeUndefined();
+      }
+    });
+  });
+
   describe('with a hint from the previous line', () => {
     const scored = (text: string, language: string, avgLogprob: number): TranscriptionResult => ({
       ...result(text, language),

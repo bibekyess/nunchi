@@ -23,14 +23,17 @@ export const API_PATHS = {
 
 // ---- Requests ----
 
+const flag = z
+  .literal('1')
+  .optional()
+  .transform((v) => v === '1');
+
 /** Form fields sent with the clip (`audio`, a 16 kHz mono WAV) to /api/transcribe. */
 export const transcribeFieldsSchema = z.object({
   language: langOrAutoSchema.default('auto'),
   prompt: z.string().max(200).optional(),
-  words: z
-    .literal('1')
-    .optional()
-    .transform((v) => v === '1'),
+  words: flag,
+  partial: flag,
   hint: langSchema.optional().catch(undefined), // advice only: a bad value is dropped
 }) satisfies z.ZodType<Omit<TranscribeOptions, 'signal'>>;
 

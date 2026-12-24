@@ -4,7 +4,7 @@ import { frameLevel, samplesToMs } from './wav';
 
 const ASSET_PATH = '/vad/';
 
-export const MAX_UTTERANCE_MS = 25_000; // Whisper's hard limit is 30 s
+export const MAX_UTTERANCE_MS = 25_000; // Whisper's hard limit is 30 s, Cohere Transcribe's 35 s
 /** Past this, a long monologue is split at the next quiet frame rather than mid-word. */
 export const SPLIT_AT_PAUSE_MS = 22_000;
 

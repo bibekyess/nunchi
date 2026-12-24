@@ -1,3 +1,4 @@
+import { detectScript } from '@/lib/core/detect-script';
 import type { TranscriptionResult } from '@/lib/types';
 
 /**
@@ -35,19 +36,23 @@ export interface FilterInput {
   result: TranscriptionResult;
   clipDurationMs: number;
   previousText?: string;
+  /** Auto mode (Korean ↔ English only): text in any other script is a mishearing. */
+  auto?: boolean;
 }
 
-export type FilterReason = 'empty' | 'filler' | 'no-speech' | 'repeat';
+export type FilterReason = 'empty' | 'filler' | 'other-script' | 'no-speech' | 'repeat';
 
 /** Returns why an utterance should be dropped, or null to keep it. */
 export function hallucinationReason({
   result,
   clipDurationMs,
   previousText,
+  auto,
 }: FilterInput): FilterReason | null {
   const norm = normalize(result.text);
   if (norm === '') return 'empty';
   if (FILLERS.has(norm)) return 'filler';
+  if (auto && detectScript(result.text) === 'other') return 'other-script';
   // Only servers that report segment scores can trip this; without them (plain `json`, or
   // missing fields read as confident speech) the text checks above and below still apply.
   if (

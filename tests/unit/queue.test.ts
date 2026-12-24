@@ -219,6 +219,23 @@ describe('PipelineQueue', () => {
     expect(state().byId[id]).toMatchObject({ status: 'done', sourceText: '다시' });
   });
 
+  it('says when the server may not support a saved Nepali session, without retrying', async () => {
+    const transcribe = vi.fn(async (): Promise<TranscriptionResult> => {
+      throw new ApiError(400, 'bad_request', 'The speech-to-text server refused this clip.');
+    });
+    const q = new PipelineQueue(makeDeps({ transcribe }));
+    state().setMode({ source: 'ne', target: 'en' });
+    const nepali = q.enqueue(clip());
+    await flush();
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(state().byId[nepali].error).toContain('may not support Nepali');
+
+    state().setMode({ source: 'ko', target: 'en' });
+    const korean = q.enqueue(clip());
+    await flush();
+    expect(state().byId[korean].error).toBe('The speech-to-text server refused this clip.');
+  });
+
   it('retries every failed line from where it failed', async () => {
     let speechDown = true;
     let llmDown = true;
@@ -543,6 +560,21 @@ describe('PipelineQueue', () => {
         ['done', 'I went to hoss'],
         ['done', 'petal for checkup'],
       ]);
+    });
+
+    it('does not try with a server that gives no segments (Cohere Transcribe)', async () => {
+      const bare = (text: string) => ({ ...tr(text, 'en'), segments: [] });
+      const transcribe = vi
+        .fn()
+        .mockResolvedValueOnce(bare('I went to hoss'))
+        .mockResolvedValueOnce(bare('petal for checkup'));
+      const q = new PipelineQueue(makeDeps({ transcribe, translate }));
+      q.enqueue(clip(1000, 0));
+      await flush();
+      q.enqueue(clip(1000, 1000));
+      for (let i = 0; i < 5; i++) await flush();
+      expect(transcribe).toHaveBeenCalledTimes(2);
+      expect(ordered().map((u) => u.sourceText)).toEqual(['I went to hoss', 'petal for checkup']);
     });
 
     it('never hides a line whose words all land in the earlier one', async () => {

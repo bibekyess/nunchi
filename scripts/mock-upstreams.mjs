@@ -4,7 +4,9 @@
 //
 // Behaviour:
 //   GET  /v1/models                 -> model list
-//   POST /v1/audio/transcriptions   -> canned Korean sentence (or English if language=en)
+//   POST /v1/audio/transcriptions   -> canned Korean sentence (or English if language=en);
+//                                      model=cohere answers like Cohere Transcribe on vLLM:
+//                                      both languages, language "auto", no segments
 //   POST /v1/chat/completions       -> streamed canned translation (or a canned markdown
 //                                      summary for summary prompts), preceded by an empty
 //                                      <think></think> block split across chunks, like Qwen3
@@ -125,6 +127,16 @@ async function handle(req, res) {
     const body = await readBody(req);
     const language = multipartField(body, 'language');
     const seconds = wavSeconds(body);
+    if (multipartField(body, 'model') === 'cohere') {
+      const lines =
+        language === 'en' ? EN_LINES : language === 'ko' ? KO_LINES : [KO_LINES[0], EN_LINES[0]];
+      return json(res, 200, {
+        language: language ?? 'auto',
+        duration: seconds,
+        text: lines[counter++ % lines.length],
+        segments: [],
+      });
+    }
     const english = language === 'en';
     const lines = english ? EN_LINES : KO_LINES;
     const text = lines[counter++ % lines.length];

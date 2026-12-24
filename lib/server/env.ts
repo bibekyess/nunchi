@@ -18,6 +18,10 @@ export const envSchema = z
     SPEACHES_BASE_URL: optionalUrl,
     SPEACHES_MODEL: z.string().min(1).default('Systran/faster-whisper-large-v3'),
     SPEACHES_API_KEY: optional,
+    // For servers that can't detect the language (Cohere Transcribe); see core/transcribe.ts.
+    SPEECH_SHORT_CLIP_HINT_MS: optional
+      .transform((v) => Number(v ?? 0))
+      .pipe(z.number().int().min(0)),
 
     LLM_BASE_URL: optionalUrl,
     LLM_MODEL: optional,

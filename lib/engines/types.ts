@@ -36,6 +36,8 @@ export interface TranscribeOptions {
   words?: boolean;
   /** Auto mode: the previous line's language, to catch short clips misheard as English. */
   hint?: Lang;
+  /** A live draft of a line still being spoken: one upstream call, no language retries. */
+  partial?: boolean;
   signal?: AbortSignal;
 }
 

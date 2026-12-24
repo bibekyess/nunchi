@@ -22,6 +22,13 @@ describe('parseEnv', () => {
     expect(env.APP_ACCESS_TOKEN).toBeUndefined();
   });
 
+  it('reads the short-clip setting, off when unset or blank', () => {
+    expect(parseEnv(valid).SPEECH_SHORT_CLIP_HINT_MS).toBe(0);
+    expect(parseEnv({ SPEECH_SHORT_CLIP_HINT_MS: ' ' }).SPEECH_SHORT_CLIP_HINT_MS).toBe(0);
+    expect(parseEnv({ SPEECH_SHORT_CLIP_HINT_MS: '1500' }).SPEECH_SHORT_CLIP_HINT_MS).toBe(1500);
+    expect(() => parseEnv({ SPEECH_SHORT_CLIP_HINT_MS: 'soon' })).toThrow(/SHORT_CLIP_HINT/);
+  });
+
   it('leaves an upstream unset when its variables are empty', () => {
     const env = parseEnv({});
     expect(env.SPEACHES_BASE_URL).toBeUndefined();

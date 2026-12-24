@@ -22,10 +22,14 @@ export function isLang(value: unknown): value is Lang {
   return typeof value === 'string' && value in SUPPORTED_LANGS;
 }
 
-/** Whisper servers report either an ISO code ("ko") or a lowercase name ("korean"). */
+/**
+ * Whisper servers report either an ISO code ("ko") or a lowercase name ("korean"). Cohere
+ * Transcribe can't tell and answers "auto", which counts as no language.
+ */
 export function normalizeWhisperLanguage(value: string | undefined | null): string | undefined {
   if (!value) return undefined;
   const v = value.trim().toLowerCase();
+  if (v === 'auto') return undefined;
   if (isLang(v)) return v;
   for (const code of LANG_CODES) {
     if ((SUPPORTED_LANGS[code].whisperNames as readonly string[]).includes(v)) return code;

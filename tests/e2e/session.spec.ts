@@ -127,7 +127,7 @@ test('the empty-state microphone starts listening too', async ({ page }) => {
   await page.getByRole('button', { name: 'Stop' }).click();
 });
 
-test('language menu: switch to Nepali → English', async ({ page }) => {
+test('language menu: switch to English → Nepali', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Servers ready')).toBeVisible();
   await page.getByRole('button', { name: 'New session' }).click();
@@ -142,12 +142,13 @@ test('language menu: switch to Nepali → English', async ({ page }) => {
   );
   await page.screenshot({ path: 'test-results/language-menu.png' });
 
-  await menu.getByRole('menuitemradio', { name: /Nepali to English/ }).click();
+  await expect(menu.getByRole('menuitemradio', { name: /Nepali to English/ })).toHaveCount(0);
+  await menu.getByRole('menuitemradio', { name: /English to Nepali/ }).click();
   await expect(menu).toBeHidden();
-  await expect(trigger).toHaveAccessibleName(/नेपाली → English/);
+  await expect(trigger).toHaveAccessibleName(/English → नेपाली/);
 
   // The view filter now offers this session's languages only.
   const options = page.getByTestId('view-filter').locator('option');
-  await expect(options).toHaveText(['All languages', 'नेपाली', 'English']);
+  await expect(options).toHaveText(['All languages', 'English', 'नेपाली']);
   await page.screenshot({ path: 'test-results/language-menu-nepali.png' });
 });
