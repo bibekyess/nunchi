@@ -1,220 +1,294 @@
-# Omni plan: an assistant that hears, sees and speaks
+# Omni plan: a private on-device mode
 
-Status: proposed 2026-12-23. Tracking issue: #7.
+Status: updated 2026-12-24, replaces the server-first version of 2026-12-23. Nothing is built yet.
+Tracking issue: #7. **Continuing on another computer? Start at [Start here](#start-here).**
 
 ## Goal
 
-Today nunchi captions a meeting. This plan makes it help you take part in one: catch up, ask,
-reply in Korean, read a whiteboard, hear the translation. In-person meetings come first
-(usually a phone on the table), then video calls (tab audio on a laptop).
+One switch, **On-device**, on a laptop. When it's on, everything runs in the browser on the
+laptop's own GPU, no audio or text leaves the machine, and new features appear: catch up, ask,
+reply in Korean, read slides. When it's off, nunchi is exactly what it is today.
 
-## Model: Liquid LFM3-Omni-2B
+## What was decided
 
-Chosen over LFM3-Audio-2B because it also sees images. One model of about 2.2B parameters
-takes text, images, audio and video, and answers in text or 24 kHz speech.
+| Topic             | Decision                                                                 |
+| ----------------- | ------------------------------------------------------------------------ |
+| Model             | Liquid LFM3-Omni-2B, in the browser on WebGPU. No GPU server             |
+| Switch off        | No change at all: Whisper and Qwen on Server or Custom, no new features  |
+| Switch on         | All tasks run on the device. The new features exist only here            |
+| Captions when on  | Whisper on the device by default (better), or LFM3 alone (smaller)       |
+| Devices           | Laptops and desktops. The switch isn't shown in phone or tablet browsers |
+| Languages when on | Korean and English. Nepali stays available with the switch off           |
+| Privacy           | Never falls back to a server. If something can't run, it says so         |
 
-| What we checked (December 2026)                 | Result                                                                     |
-| ----------------------------------------------- | -------------------------------------------------------------------------- |
-| Korean                                          | Text, speech input and speech output are all on the supported list         |
-| Nepali                                          | Not supported in any mode                                                  |
-| Context                                         | 32K tokens                                                                 |
-| Speech translation                              | One clip at a time, text output. "To or from English generally works best" |
-| Speaker labels                                  | None documented                                                            |
-| Licence                                         | LFM Open License v1.0: free commercial use below $10M annual revenue       |
-| Size (GGUF Q4_K_M, projector Q4 to Q8)          | 1.4 to 1.6 GB                                                              |
-| Size (ONNX for WebGPU, text answers from audio) | About 1.9 GB; 2.4 GB with speech output; more with vision                  |
+## Start here
 
-**Known weak spots.** Kakao's benchmark (a competitor's, so verify it) gives LFM3-Omni a 27%
-character error rate on conversational Korean (KsponSpeech) against 7% for Kanana-2-o, and 40
-against 93 on reading Korean text in images (KoOCRBench). Liquid reports a 6.7% average error
-rate on FLEURS, which is read speech in nine languages. No Korean ↔ English translation scores
-were found.
+What to do next, on a laptop with a GPU and a current Chrome or Edge:
 
-## Decisions
+1. Try the [wllama omni example](https://github.ngxson.com/wllama/examples/omni/) and
+   [Liquid's demo](https://huggingface.co/spaces/LiquidAI/LFM3-Omni-2B-WebGPU). Does the model
+   load, and does it understand Korean? Each downloads about 1.6 GB.
+2. Build the hidden test page in [step 0](#step-0-prove-it-on-a-real-laptop-8) and fill in its table.
+3. If it passes, continue with step 1. If not, see "If it fails" in step 0.
 
-1. **Omni sits beside the captions, never in their path.** Whisper keeps writing the
-   transcript and Qwen keeps translating it. If the assistant is slow, wrong or off, the
-   meeting is still captioned. Omni replaces either one only by winning the comparison in #8.
-2. **The assistant reads the transcript, not raw meeting audio.** That avoids the weak Korean
-   recognition. Audio goes to the model only for a question you speak yourself.
-3. **Server first, laptop second, browser last.** Phones can't safely hold the model in a
-   browser tab (see `ENGINES-PLAN.md`), and phones are the in-person case.
-4. **llama.cpp serves it** (`llama serve`, b11960 or newer). It takes text, images and audio on
-   `/v1/chat/completions` and returns speech from `/tts`. vLLM skips the speech output head.
-5. **The model is replaceable.** The code knows "an OpenAI-compatible multimodal server", not
-   Liquid. With no omni server set up, text features fall back to the existing LLM.
-6. **Nepali sessions use the LLM** for the assistant, and no spoken replies.
-7. **Nothing new is stored.** Photos, slides and spoken questions stay in memory and are
-   dropped after the answer. Text answers are saved with the session, like the summary.
+**Not proven yet:** nobody has run LFM3-Omni through wllama in a browser for this project, and
+there are no WebGPU speed numbers. Everything below was measured outside a browser.
 
-## Architecture
+## What was measured (2026-12-23)
+
+llama.cpp v0.8.0 on 4 CPU cores, no GPU, with `LFM3-Omni-2B-Q4_K_M.gguf` and
+`mmproj-LFM3-Omni-2B-Q8_0.gguf`. Speech: 20 clips from the FLEURS Korean dev set, 11 s on
+average. This is read-aloud speech; real meetings will probably be harder. Error rate is per character,
+ignoring spaces and punctuation.
+
+| Test                                      | LFM3-Omni                    | Whisper large-v3-turbo (q5_0) |
+| ----------------------------------------- | ---------------------------- | ----------------------------- |
+| Korean captions, clean                    | 13.9% errors, 3.3 s per clip | 3.8% errors, 24.7 s per clip  |
+| Korean captions, simulated noise and echo | 21.7% errors                 | Not measured                  |
+
+The two times aren't a fair race: the Whisper build wasn't tuned for that CPU.
+
+| Test                                       | Result                                                                              |
+| ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Korean speech straight to English text     | Unusable: unrelated sentences on 20 of 20                                           |
+| Translating correct Korean text to English | Mostly good                                                                         |
+| LFM3 captions, then translating that text  | Works, but caption errors carry over                                                |
+| Questions about a 7-line Korean transcript | 5 of 5 sensible, with line numbers; said so when the answer wasn't there            |
+| Reading a clean generated Korean slide     | Text exact. Translating it had errors ("3 PM Friday" became "3 hours after Friday") |
+| English to polite Korean, one sentence     | Mixed. Some good, some wrong                                                        |
+| Three Korean options in one request        | Failed: it answered in English                                                      |
+| Speaking Korean                            | 3.5 s of speech in 3.7 s. Nobody has judged how natural it sounds                   |
+
+Three rules follow:
+
+1. **Always transcribe, then translate the text.** Never ask for speech translation directly.
+2. **One small request at a time.** Ask for each reply option separately.
+3. **Whisper is the default for captions,** because every other feature reads the captions.
+
+Prompts that worked:
+
+| Task              | System prompt                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Transcribe        | `Perform ASR in Korean.`                                                                                                       |
+| Korean to English | `Translate the following Korean text into English.`                                                                            |
+| English to Korean | `Translate the following English text into Korean. Use polite business Korean (존댓말, 합니다체).`                             |
+| Questions         | Role, "using only the transcript", "cite line numbers like [3]", "if the transcript does not say, say so", then numbered lines |
+
+Use temperature 0 and turn reasoning off.
+
+## Runtime: wllama
+
+| Option                                                                                         | Licence                | Images | Verdict                                                                                                                       |
+| ---------------------------------------------------------------------------------------------- | ---------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| [wllama](https://github.com/ngxson/wllama) 4.1.0                                               | MIT                    | Yes    | **First choice.** llama.cpp in the browser with WebGPU, the same engine and files as the tests above. Its docs name LFM3-Omni |
+| Library inside Liquid's demo                                                                   | None found             | No     | Good reference only. Ask Liquid before using any of it                                                                        |
+| [LFM3-Omni ONNX files](https://huggingface.co/LiquidAI/LFM3-Omni-2B-ONNX) with onnxruntime-web | MIT runtime, LFM model | Yes    | Fallback. We'd write audio features, decoding and speech output ourselves                                                     |
+| transformers.js 4.3.2                                                                          | Apache-2.0             | n/a    | Has Whisper, but no LFM3 audio or omni. Use it for Whisper                                                                    |
+
+wllama's documented calls:
+
+```js
+const wllama = new Wllama({ default: '/wllama/wllama.wasm' });
+await wllama.loadModelFromUrl({ url, mmprojUrl }, { n_ctx: 8192 });
+await wllama.createTranscription({ file: wavBytes, language: 'ko' });
+await wllama.createChatCompletion({ messages, temperature: 0, stream: true });
+await wllama.createSpeech({ input: text, language: 'ko', voice: 'female' }); // WAV
+```
+
+Notes for whoever builds it:
+
+- Multi-threading needs `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers,
+  which nunchi doesn't send. Test without them first. They'd affect the switched-off mode too, so
+  add them only if the speed needs it.
+- A private browser window ran out of storage for the 1.6 GB of files. Check
+  `navigator.storage.estimate()` first, ask for `persist()`, and explain the problem clearly.
+- The WASM file is about 10 MB. Serve it from our own origin, as `scripts/copy-vad-assets.mjs` does.
+- The current security policy allows WASM and `blob:` workers. wllama's script loaded under a copy of it.
+- vad-web and transformers.js use different onnxruntime-web versions; keep their files apart.
+
+### Download sizes
+
+| Setup            | Files                                            | Size   |
+| ---------------- | ------------------------------------------------ | ------ |
+| LFM3 only        | Model 1.10 GB, projector 0.51 GB                 | 1.6 GB |
+| LFM3 and Whisper | Plus whisper-large-v3-turbo q4f16, about 0.56 GB | 2.2 GB |
+
+Files come from Hugging Face once, then stay in the browser. Hugging Face sees that a download
+happened, but never any meeting content. `NEXT_PUBLIC_MODEL_BASE_URL` can point to a self-hosted copy.
+
+## Design
 
 ```
-mic / tab audio ─► VAD ─► Whisper ─► Qwen ─► transcript          (unchanged)
-                                                 │
-question (typed or spoken) ─────────────┐        ▼
-photo / shared slide ───────────────────┴─► assistant task ─► answer, reply options, notes
-                                                 │
-                                                 └─► voice task ─► spoken Korean or English
+             switch off (today)                      switch on (laptop only)
+mic / tab ─► VAD ─► Server or Custom ─► transcript   mic / tab ─► VAD ─► GPU queue ─► transcript
+                                                                            │
+                                                      1. captions   Whisper or LFM3
+                                                      2. translate  LFM3, from the text
+                                                      3. assistant  LFM3
+                                                      4. speech     LFM3
 ```
 
-Two new engine tasks, `assistant` and `voice`, join `speech`, `translate` and `summary`. Both
-get Server and Custom engines, so each step also works against a model on the user's laptop.
+- **The switch is stored on its own,** not by rewriting the per-task choices. Switching off
+  restores the earlier Server or Custom setup exactly.
+- **One GPU queue** runs one job at a time, in the order shown. A caption never waits behind a
+  second assistant request, and a long answer can be cancelled.
+- **Switching is blocked while listening.** A session records which engines it used, as today.
+- **`device` leaves the per-task choices** in Processing ("Coming soon" today) and becomes this
+  switch.
+- **Models load in Web Workers,** only after the switch is turned on. With it off, no model code
+  or files are fetched.
 
-| Mode        | How it runs                                            | When                                      |
-| ----------- | ------------------------------------------------------ | ----------------------------------------- |
-| Server      | `/api/assistant` and `/api/speak` call the omni server | Steps 1 to 6                              |
-| Custom      | The browser calls `llama serve` on `localhost`         | Same steps, no extra work beyond settings |
-| This device | WebGPU in a Web Worker                                 | Steps 7 and 8, laptops only               |
+Showing the switch:
+
+| Situation                                            | What the user sees                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------- |
+| Phone or tablet, including iPads that look like Macs | Nothing                                                         |
+| Laptop without usable WebGPU, memory or storage      | Switch disabled, with the reason                                |
+| Supported laptop                                     | Switch, download size, progress, and a way to delete the models |
+
+A saved "on" that no longer works (another browser, deleted files) stops with a clear message. It
+never sends work to a server.
 
 ## Steps
 
-Each step ships on its own. As in `ENGINES-PLAN.md`: confirm the exact files before editing,
-one conventional commit per item, tests with every change, and `DECISIONS.md` updated.
+Each step ships on its own. As in `ENGINES-PLAN.md`: confirm the exact files first, one
+conventional commit per item, tests with every change, `DECISIONS.md` updated.
 
-### Step 0: Prove it on real Korean (#8)
+### Step 0: Prove it on a real laptop (#8)
 
-Can run alongside step 1. Needs the GPU server and about 10 minutes of real meeting audio.
+A hidden page, `/lab/omni`, that isn't linked anywhere and does nothing until opened. It loads
+wllama with the files above, takes a clip from the mic or a file, and shows timings.
 
-- `scripts/eval-omni.mjs`: runs the same inputs through LFM3-Omni and today's models and writes
-  a side-by-side report. Recordings and outputs stay out of git.
-- Compare: Korean transcription (character error rate against Whisper), 20 questions about a
-  transcript (against Qwen), 10 photos of Korean slides or whiteboards, 10 spoken Korean
-  sentences rated by a Korean speaker, and time to first word and to first sound.
+Use at least 10 minutes of real Korean meeting audio that everyone agreed to record. Keep it out
+of git.
 
-Proposed bars:
+| Check                                                | Bar                                  | Result |
+| ---------------------------------------------------- | ------------------------------------ | ------ |
+| Laptop, GPU, browser                                 |                                      |        |
+| LFM3 loads and answers on WebGPU                     | Works                                |        |
+| Whisper and LFM3 loaded together                     | No crash in 30 minutes               |        |
+| End of speech to start of translation, median        | 3 s or less                          |        |
+| Whisper captions, real meeting                       | Good enough to follow                |        |
+| LFM3 captions, same audio                            | Recorded for comparison              |        |
+| Assistant, 20 questions                              | 16 or more correct, nothing invented |        |
+| Korean voice, 10 sentences rated by a Korean speaker | 8 or more clear                      |        |
+| Heat and battery after 30 minutes                    | Usable                               |        |
 
-| Use               | Bar                                          | If it misses                                              |
-| ----------------- | -------------------------------------------- | --------------------------------------------------------- |
-| Assistant answers | At least 16 of 20 correct, no invented facts | Text answers stay on Qwen; omni does images and voice     |
-| Korean slides     | Main point right on at least 8 of 10         | Step 4 waits for a better model or a separate text reader |
-| Korean voice      | At least 8 of 10 clear and natural           | Use the device's own Korean voice                         |
-| Replacing Whisper | Within 2 points of its error rate            | Keep Whisper (expected)                                   |
+**If it fails:** too slow with both models, try LFM3 alone. wllama doesn't work, try the ONNX
+files. Captions still poor, stop here and keep today's app; the rest depends on them.
 
-### Step 1: Assistant task (#9)
+### Step 1: The On-device switch (#9)
 
-Plumbing only; no visible change apart from a new row in Processing.
+Captions and translation, fully on the device.
 
-| Where                                                                       | What                                                                                                                           |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `lib/engines/ids.ts`, `types.ts`, `registry.ts`, `server.ts`, `endpoint.ts` | The `assistant` task: a request kind (`catch_up`, `ask`, `reply`), transcript lines, and optional image or audio; streams text |
-| `lib/core/models.ts`, `openai-compatible.ts`                                | Message content may be text or a list of text, image and audio parts                                                           |
-| new `lib/core/assistant.ts`, `lib/prompts/assistant.ts`                     | Builds the prompt, fits the transcript in the context window, parses line references                                           |
-| new `app/api/assistant/route.ts`, `lib/api/contract.ts`                     | Thin route, following `summarize`                                                                                              |
-| `lib/server/env.ts`, `.env.example`, health route                           | `OMNI_BASE_URL`, `OMNI_MODEL`, `OMNI_API_KEY`; the LLM is used when unset                                                      |
-| `lib/settings/engine-settings.ts`, Processing dialog                        | Assistant row and endpoint; settings saved by older versions still load                                                        |
-| `scripts/mock-upstreams.mjs`                                                | Canned omni replies                                                                                                            |
+| Where                                               | What                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| new `lib/device/support.ts`                         | Laptop or phone, WebGPU, memory and storage checks                |
+| new `lib/device/omni.ts`, `whisper.ts`, `worker.ts` | The two runtimes behind one small interface                       |
+| new `lib/device/scheduler.ts`                       | The GPU queue, with priorities and cancelling                     |
+| new `lib/device/models.ts`                          | Download, progress, storage, delete; file versions pinned         |
+| new `lib/engines/device.ts`, `registry.ts`          | The `device` provider replaces the "coming soon" one              |
+| `lib/engines/types.ts`                              | Statuses for "needs download" and "downloading"                   |
+| `lib/settings/engine-settings.ts`                   | `onDevice` and the caption model; older saved settings still load |
+| Processing dialog, home page                        | The switch; Server and Custom controls hidden while it's on       |
+| Language menu                                       | Korean and English only while it's on                             |
 
-Long meetings don't fit in 32K tokens. The prompt takes the newest lines in full, and older
-ones as part summaries, reusing the chunking in `lib/core/summarize.ts`. Transcript text is
-passed as data, so words spoken in the meeting can't act as instructions.
+- Whisper detects the language in auto mode. LFM3 has to be told, so with LFM3 captions the user
+  picks a direction unless step 0 finds a reliable way to detect it.
+- Live drafts re-transcribe about once a second. Off by default on the device until measured.
+- LFM3 also writes the Summary, in smaller parts than the server uses.
 
-### Step 2: Catch me up and Ask (#10)
+**Done when** a 10-minute Korean session runs with the network disconnected after setup, and an
+automated test shows no request to `/api/*` or a custom endpoint while the switch is on. The
+existing tests pass unchanged with it off.
 
-A third tab, **Assistant**, beside Transcript and Summary.
+### Step 2: Assistant: Catch me up and Ask (#10)
 
-- **Catch me up:** the last 5 minutes, or everything since you last looked. Questions put to
-  you come first.
-- **Ask:** type a question; the answer streams and links to the lines it came from. Tapping a
-  link scrolls the transcript there. A reference to a line that doesn't exist is dropped.
-- When the transcript doesn't say, the answer says so.
-- Questions and answers are saved with the session (a new Dexie version).
+- A third tab, shown only when the switch is on.
+- **Catch me up:** the last 5 minutes, or since you last looked. Questions put to you come first.
+- **Ask:** type a question; the answer links to transcript lines. Links to lines that don't exist
+  are dropped.
+- Long meetings: newest lines in full, older ones summarized, to fit an 8K-token window. Raise it if
+  the laptop has room (the model allows 32K).
+- Transcript text is passed as data, so words spoken in a meeting can't act as instructions.
+- Answers are saved with the session, on this device.
 
 ### Step 3: Help me reply (#11)
 
-- Type what you want to say in English. Get up to three Korean options from polite to very
-  formal, each with a back-translation, using the last lines and the glossary.
-- **Speak** plays one aloud; **Show** fills the screen with large text to hold up.
-- New `voice` task: LFM3 speech through `/api/speak`, or the device's own voice
-  (`speechSynthesis`) when no omni server is set up.
-- Listening pauses during playback, and resumes afterwards only if it was on, so nunchi doesn't
-  transcribe itself.
+- Type in English, get a polite Korean version. "More formal" and "simpler" are separate requests.
+- Every option shows a back-translation, because the model gets some wrong.
+- **Show** fills the screen with large text. **Speak** plays it, and pauses listening meanwhile.
+- Speech from LFM3; the laptop's own Korean voice is the alternative if it sounds better.
 
-### Step 4: See (#12)
+### Step 4: Read slides and photos (#12)
 
-- **In person:** take or choose a photo of a whiteboard or handout.
-- **Video call:** a "Capture slide" button. `lib/audio/sources.ts` stops the shared tab's video
-  track today; keep it and grab one frame when asked.
-- Shows what the image says in your language, offers its names and terms for the glossary
-  (added only when you confirm), and accepts follow-up questions about it.
-- Images are resized in the browser before upload.
+- **Video call:** capture the shared slide. `lib/audio/sources.ts` stops the shared video track
+  today; keep it only while the switch is on.
+- **In person:** choose or paste a photo.
+- Read the Korean text first, then translate it line by line; translating straight from the image
+  got details wrong. Always show the original beside the translation.
+- Offer names and terms for the glossary. Images are never stored.
 
 ### Step 5: Ask by voice (#13)
 
-- Hold a button and ask aloud in English. The recording goes straight to the omni model with
-  the transcript as context, and you see what it answered as text.
-- The question is kept out of the meeting transcript.
+- Hold a button and ask in English. The question is transcribed, shown, then answered like a typed
+  one.
+- It stays out of the meeting transcript, and the recording is dropped.
 
 ### Step 6: Nunchi mode (#14)
 
-- Off by default. After a line, a short note may appear: "You were just asked a question" or
-  "'검토해 보겠습니다' can be a soft no."
-- Runs on the transcript, in batches, and stays silent unless confident.
-- Notes are worded as possibilities. They never state what a person feels.
-- Bar before it ships: on a real 10-minute recording, at least 8 of 10 notes useful and no more
-  than one note a minute.
+- Off by default. Short notes such as "You were just asked a question" or "'검토해 보겠습니다' can
+  be a soft no."
+- Lowest priority in the GPU queue. Worded as possibilities; never says what a person feels.
+- Ships only if at least 8 of 10 notes on a real recording are useful, at most one a minute.
 
 ### Step 7: Spoken interpreter (#15)
 
-- Reads each finished translation aloud, in order, dropping behind-schedule lines rather than
-  drifting. Offered with headphones only.
-- Uses the `voice` task from step 3, so it adds a queue and a switch, not a model.
+- Reads each finished translation aloud, headphones only, skipping lines when it falls behind.
+- Depends on speed: captions, translation and speech all share one GPU.
 
-### Step 8: In the browser with WebGPU (#16)
+### Step 8: Open without a network (#16)
 
-Amends Phase 3 of `ENGINES-PLAN.md`: LFM3-Omni joins the 3.0 test build, against
-whisper-large-v3-turbo plus a small translator.
-
-- A hidden test page, then the engine only if it passes the existing gate: median 3 s or less
-  from end of speech to start of translation, and acceptable Korean.
-- Two routes: Liquid's ONNX files with `onnxruntime-web/webgpu` (documented), or the runtime
-  inside Liquid's WebGPU demo (no licence found on it; ask before using).
-- Until then, `llama serve` with Custom mode is the way to keep everything on a laptop.
+- A service worker keeps the app itself available offline, so on-device mode starts with no
+  network at all. Must not serve an old version after a deploy.
 
 ### Speaker labels (#17)
 
-LFM3 doesn't offer them, so they need a separate model. Research only: try speaker separation on
-a real recording from one phone on a table before planning any UI.
+LFM3 doesn't offer them. Research a small extra model that runs in the browser; no UI yet.
 
 ## Order
 
 ```
-Step 0 (evaluate) ──────────────┬─► Step 4 (see) ─► Step 5 (ask by voice)
-                                │
-Step 1 (task) ─► Step 2 (ask) ──┼─► Step 3 (reply + voice) ─► Step 7 (interpreter)
-                                │
-                                └─► Step 6 (nunchi mode)
-Step 8 (WebGPU) and speaker labels: independent, after step 2
+Step 0 ─► Step 1 ─► Step 2 ─┬─► Step 3 ─► Step 7
+                            ├─► Step 4
+                            ├─► Step 5
+                            └─► Step 6
+Step 8 any time after step 1. Speaker labels any time.
 ```
-
-Steps 1 and 2 don't depend on the evaluation, because they also work with the current LLM.
 
 ## Risks
 
-| Risk                            | What we do                                                                              |
-| ------------------------------- | --------------------------------------------------------------------------------------- |
-| Weak Korean from LFM3           | Whisper and Qwen stay; step 0 measures it; LFM3 can be fine-tuned, or the model swapped |
-| Made-up answers                 | Links to source lines; "not in the transcript" is an allowed answer                     |
-| A wrong Korean reply said aloud | Back-translation before Speak; nothing plays without a tap                              |
-| One GPU for everything          | Assistant calls are limited in number and yield to captions                             |
-| Photos of confidential material | Never stored; the UI says where the image is processed                                  |
+| Risk                                         | What we do                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Too slow or hot with two models              | Step 0 measures it; LFM3-only setup; drafts off                                          |
+| Real meetings are harder than the test clips | Step 0 uses real audio before anything is built                                          |
+| Wrong Korean said aloud                      | Back-translation first; nothing plays without a tap                                      |
+| Browser deletes the models                   | Ask for persistent storage; offer to download again                                      |
+| Licences                                     | LFM Open License v1.0: free commercial use below $10M annual revenue. Include its notice |
 
-## Running LFM3-Omni
-
-On the GPU server, behind the same private network as the other models:
+## Repeating the measurements
 
 ```bash
 llama serve -hf LiquidAI/LFM3-Omni-2B-GGUF:Q4_K_M --reasoning off --temp 0 --port 8080
 ```
 
-On a laptop, run the same command, then set the Assistant task to Custom with
-`http://localhost:8080/v1` (after step 1).
+Send audio to `/v1/chat/completions` as an `input_audio` part, images as `image_url`, and text to
+`/tts` for speech. This is only for testing; the app doesn't use it.
 
 ## Sources
 
-- [LFM3-Omni-2B](https://huggingface.co/LiquidAI/LFM3-Omni-2B),
-  [GGUF](https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF),
-  [ONNX](https://huggingface.co/LiquidAI/LFM3-Omni-2B-ONNX),
-  [WebGPU demo](https://huggingface.co/spaces/LiquidAI/LFM3-Omni-2B-WebGPU)
-- [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
-- [Kanana-2-o-1.3b](https://huggingface.co/kakaocorp/kanana-2-o-1.3b), for the comparison scores
+- [LFM3-Omni-2B](https://huggingface.co/LiquidAI/LFM3-Omni-2B) and its
+  [GGUF files](https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF)
+- [wllama](https://github.com/ngxson/wllama)
+- [Whisper turbo for the browser](https://huggingface.co/onnx-community/whisper-large-v3-turbo)
+- [FLEURS](https://huggingface.co/datasets/google/fleurs)

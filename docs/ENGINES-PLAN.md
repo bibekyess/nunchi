@@ -137,6 +137,9 @@ From an independent review of Phases 0–2; details in `docs/DECISIONS.md`.
 
 ## Phase 3: On-device with WebGPU (laptop/desktop)
 
+> **Replaced by [`OMNI-PLAN.md`](OMNI-PLAN.md) (2026-12-24):** one On-device switch for all tasks,
+> with LFM3-Omni and an on-device Whisper. The notes below are kept for reference.
+
 **3.0 Test build (go/no-go gate)** behind a hidden flag:
 
 - whisper-large-v3-turbo in a Web Worker with transformers.js 4.3 (fp16 encoder + q4f16
