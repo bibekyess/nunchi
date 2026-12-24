@@ -11,29 +11,29 @@ reply in Korean, read slides. When it's off, nunchi is exactly what it is today.
 
 ## What was decided
 
-| Topic             | Decision                                                                 |
-| ----------------- | ------------------------------------------------------------------------ |
-| Model             | Liquid LFM3-Omni-2B, in the browser on WebGPU. No GPU server             |
-| Switch off        | No change at all: Whisper and Qwen on Server or Custom, no new features  |
-| Switch on         | All tasks run on the device. The new features exist only here            |
-| Captions when on  | Whisper on the device by default (better), or LFM3 alone (smaller)       |
-| Devices           | Laptops and desktops. The switch isn't shown in phone or tablet browsers |
-| Languages when on | Korean and English. Nepali stays available with the switch off           |
-| Privacy           | Never falls back to a server. If something can't run, it says so         |
+| Topic                           | Decision                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| Captions                        | Cohere Transcribe 2 Nano, in the browser on WebGPU. No GPU server        |
+| Translation, summary, assistant | LFM3-1.7B (text only), in the browser on WebGPU                          |
+| Images and Korean voice         | Open: they need LFM3-Omni, which has no fast engine we may use yet       |
+| Switch off                      | No change at all: Whisper and Qwen on Server or Custom, no new features  |
+| Switch on                       | All tasks run on the device. The new features exist only here            |
+| Not used                        | Whisper and LFM3-Omni for captions: see the step 0 results               |
+| Devices                         | Laptops and desktops. The switch isn't shown in phone or tablet browsers |
+| Languages when on               | Korean and English. Nepali stays available with the switch off           |
+| Privacy                         | Never falls back to a server. If something can't run, it says so         |
 
 ## Start here
 
 What to do next, on a laptop with a GPU and a current Chrome or Edge:
 
-1. Try the [wllama omni example](https://github.ngxson.com/wllama/examples/omni/) and
-   [Liquid's demo](https://huggingface.co/spaces/LiquidAI/LFM3-Omni-2B-WebGPU). Does the model
-   load, and does it understand Korean? Each downloads about 1.6 GB.
-2. Build the hidden test page in [step 0](#step-0-prove-it-on-a-real-laptop-8) and fill in its table.
+1. Open the hidden page `/lab/omni` ([step 0](#step-0-prove-it-on-a-real-laptop-8)) and load the models
+   (about 1.4 GB).
+2. Play a real Korean meeting recording through it and fill in the rest of the step 0 table.
 3. If it passes, continue with step 1. If not, see "If it fails" in step 0.
 
-**Tried once, too slow:** on a laptop with built-in Intel Arc graphics the model loads and understands
-Korean, but misses the speed bar. See the results in [step 0](#step-0-prove-it-on-a-real-laptop-8).
-Faster laptops are untested. Everything below was measured outside a browser.
+**Promising, not yet passed:** on a laptop with built-in Intel Arc graphics, Nano captions plus LFM3
+translation come close to the speed bar. Real meeting audio is untested.
 
 ## What was measured (2026-12-23)
 
@@ -64,7 +64,8 @@ Three rules follow:
 
 1. **Always transcribe, then translate the text.** Never ask for speech translation directly.
 2. **One small request at a time.** Ask for each reply option separately.
-3. **Whisper is the default for captions,** because every other feature reads the captions.
+3. **Use the most accurate captions that are fast enough,** because every other feature reads them.
+   That is now Cohere Transcribe 2 Nano: see step 0.
 
 Prompts that worked:
 
@@ -77,14 +78,27 @@ Prompts that worked:
 
 Use temperature 0 and turn reasoning off.
 
-## Runtime: wllama
+## Runtime
 
-| Option                                                                                         | Licence                | Images | Verdict                                                                                                                       |
-| ---------------------------------------------------------------------------------------------- | ---------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| [wllama](https://github.com/ngxson/wllama) 4.1.0                                               | MIT                    | Yes    | **First choice.** llama.cpp in the browser with WebGPU, the same engine and files as the tests above. Its docs name LFM3-Omni |
-| Library inside Liquid's demo                                                                   | None found             | No     | Good reference only. Ask Liquid before using any of it                                                                        |
-| [LFM3-Omni ONNX files](https://huggingface.co/LiquidAI/LFM3-Omni-2B-ONNX) with onnxruntime-web | MIT runtime, LFM model | Yes    | Fallback. We'd write audio features, decoding and speech output ourselves                                                     |
-| transformers.js 4.3.2                                                                          | Apache-2.0             | n/a    | Has Whisper, but no LFM3 audio or omni. Use it for Whisper                                                                    |
+Chosen on 2026-12-24, after timing each option on the step 0 laptop:
+
+| Job      | Model                                | Engine                          | Licence                      |
+| -------- | ------------------------------------ | ------------------------------- | ---------------------------- |
+| Captions | Cohere Transcribe 2 Nano, 4-bit ONNX | onnxruntime-web on WebGPU       | Apache-2.0 model, MIT engine |
+| Text     | LFM3-1.7B, q4f16 ONNX                | transformers.js 4.3.2 on WebGPU | LFM model, Apache-2.0 engine |
+
+The options below were considered for LFM3-Omni. Liquid's demo engine runs it well but still has no
+licence, so nunchi can't use it. wllama is the way to run images and speech until that changes, and it
+is slow on this laptop.
+
+### Options for LFM3-Omni
+
+| Option                                                                                         | Licence                | Images | Verdict                                                                                                                            |
+| ---------------------------------------------------------------------------------------------- | ---------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [wllama](https://github.com/ngxson/wllama) 4.1.0                                               | MIT                    | Yes    | For images and speech. llama.cpp in the browser with WebGPU, the same engine and files as the tests above. Its docs name LFM3-Omni |
+| Library inside Liquid's demo                                                                   | None found             | No     | Good reference only. Ask Liquid before using any of it                                                                             |
+| [LFM3-Omni ONNX files](https://huggingface.co/LiquidAI/LFM3-Omni-2B-ONNX) with onnxruntime-web | MIT runtime, LFM model | Yes    | Fallback. We'd write audio features, decoding and speech output ourselves                                                          |
+| transformers.js 4.3.2                                                                          | Apache-2.0             | n/a    | No LFM3-Omni, but it runs LFM3-1.7B (text). **Chosen for text**                                                                    |
 
 wllama's documented calls:
 
@@ -109,10 +123,10 @@ Notes for whoever builds it:
 
 ### Download sizes
 
-| Setup            | Files                                            | Size   |
-| ---------------- | ------------------------------------------------ | ------ |
-| LFM3 only        | Model 1.10 GB, projector 0.51 GB                 | 1.6 GB |
-| LFM3 and Whisper | Plus whisper-large-v3-turbo q4f16, about 0.56 GB | 2.2 GB |
+| Setup             | Files                              | Size   |
+| ----------------- | ---------------------------------- | ------ |
+| Captions          | Nano encoder 233 MB, decoder 58 MB | 0.3 GB |
+| Captions and text | Plus LFM3-1.7B q4f16, 1.09 GB      | 1.4 GB |
 
 Files come from Hugging Face once, then stay in the browser. Hugging Face sees that a download
 happened, but never any meeting content. `NEXT_PUBLIC_MODEL_BASE_URL` can point to a self-hosted copy.
@@ -123,7 +137,7 @@ happened, but never any meeting content. `NEXT_PUBLIC_MODEL_BASE_URL` can point 
              switch off (today)                      switch on (laptop only)
 mic / tab ─► VAD ─► Server or Custom ─► transcript   mic / tab ─► VAD ─► GPU queue ─► transcript
                                                                             │
-                                                      1. captions   Whisper or LFM3
+                                                      1. captions   Nano
                                                       2. translate  LFM3, from the text
                                                       3. assistant  LFM3
                                                       4. speech     LFM3
@@ -158,7 +172,7 @@ conventional commit per item, tests with every change, `DECISIONS.md` updated.
 ### Step 0: Prove it on a real laptop (#8)
 
 A hidden page, `/lab/omni`, that isn't linked anywhere and does nothing until opened. It loads
-wllama with the files above, takes a clip from the mic or a file, and shows timings.
+both models, listens to the mic or plays a recording through the same speech detector, and shows timings.
 
 Use at least 10 minutes of real Korean meeting audio that everyone agreed to record. Keep it out
 of git.
@@ -166,49 +180,61 @@ of git.
 | Check                                                | Bar                                  | Result                                                                            |
 | ---------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------- |
 | Laptop, GPU, browser                                 |                                      | Core Ultra 7 155H, built-in Intel Arc (xe-lpg), 32 GB RAM, Windows 11, Chrome 159 |
-| LFM3 loads and answers on WebGPU                     | Works                                | Pass, in wllama and in Liquid's demo engine                                       |
-| Whisper and LFM3 loaded together                     | No crash in 30 minutes               | Not tested                                                                        |
-| End of speech to start of translation, median        | 3 s or less                          | **Fail**, LFM3 alone: 8.4 s with Liquid's engine, 22.8 s with wllama              |
-| Whisper captions, real meeting                       | Good enough to follow                | Not tested                                                                        |
-| LFM3 captions, same audio                            | Recorded for comparison              | Not tested on meeting audio                                                       |
+| Models load and answer on WebGPU                     | Works                                | Pass                                                                              |
+| Both models loaded together                          | No crash in 30 minutes               | Loaded together, 12 clips. 30 minutes not tested                                  |
+| End of speech to start of translation, median        | 3 s or less                          | **Close:** 3.2 s plus the pause that ends a line. See below                       |
+| Nano captions, real meeting                          | Good enough to follow                | Not tested                                                                        |
+| LFM3 captions, same audio                            | Recorded for comparison              | Read-aloud clips: about 19% errors, against 9% for Nano                           |
 | Assistant, 20 questions                              | 16 or more correct, nothing invented | Not tested                                                                        |
 | Korean voice, 10 sentences rated by a Korean speaker | 8 or more clear                      | Not tested                                                                        |
 | Heat and battery after 30 minutes                    | Usable                               | Not tested                                                                        |
 
-**Result, 2026-12-24: no-go on this laptop.** The test ran LFM3 alone on the engines
-behind the two public demos, because `/lab/omni` isn't built yet. It used short FLEURS clips
-(read-aloud Korean), transcribed and then translated.
+**Result, 2026-12-24: promising, not yet passed.** This replaces the no-go recorded earlier the same day.
+All of it is short FLEURS clips (read-aloud Korean), not a real meeting.
 
-- Median over 7 clips for Liquid's engine and 5 for wllama. On those same 5, Liquid's took 8.5 s.
-- Average caption errors: about 19% with Liquid's engine (8 clips), about 23% with wllama (6 clips).
-  The model files differ: wllama's demo uses Q4_0 for both the model and the projector.
-- wllama on the CPU, or split between CPU and GPU, was no answer: 18 to 31 s on a 10.6 s clip.
-- A second run with Liquid's engine was slower: 5 to 23 s to the first caption word. VS Code was
-  using about 26% of the GPU and CPU clocks were low.
-- LFM3 alone is the fallback for "too slow", and it's what failed here. Next: repeat this on a
-  faster laptop before building `/lab/omni`.
+| Median                                          | Laptop slowed down | After switching to performance mode |
+| ----------------------------------------------- | ------------------ | ----------------------------------- |
+| Nano, first caption word                        | 3.4 s              | 0.56 s                              |
+| Nano, full caption                              | 9.9 s              | 2.4 s                               |
+| LFM3-Omni doing both jobs, start of translation | 8.4 s              | 5.5 s                               |
+| Nano, then LFM3-Omni, start of translation      | Not tested         | 3.2 s                               |
 
-**If it fails:** too slow with both models, try LFM3 alone. wllama doesn't work, try the ONNX
-files. Captions still poor, stop here and keep today's app; the rest depends on them.
+- **The first runs weren't fair.** The laptop's firmware was holding the CPU at 1 to 2 GHz. The later
+  runs were in performance mode and on battery, still partly limited. Which of the two helped is unknown.
+- **So speed varies about 4 times on one laptop.** The app has to measure it and say when it's too slow.
+- **The pause counts too.** A line ends after 0.6 s of silence (0.8 s with the Cohere server change), so
+  add that to the times above.
+- **Long lines are the slow ones.** Clips of 12 s or less started translating in 1.8 to 3.0 s; the two of
+  23 to 25 s took 4.5 to 5.2 s.
+- **Those LFM3-Omni times used Liquid's demo engine,** which we can't use. Tested alone, LFM3-1.7B on
+  transformers.js started translating in 0.3 s (median, 8 clips), against 1.6 s for LFM3-Omni on wllama.
+  It got a number wrong ("2 million years" became "two hundred thousand").
+- **Caption errors,** same 8 clips: about 9% for Nano, 19% for LFM3-Omni. The 4-bit Nano encoder was as
+  accurate as the 8-bit one.
+- **Slower and dropped:** Nano on wllama, and Nano with its decoder on the CPU.
+- **NPU:** the laptop has one, but Chrome doesn't offer it to web pages (no WebNN).
+
+**If it fails:** too slow, end lines sooner and translate each finished sentence before the line ends.
+Captions still poor on real audio, stop here and keep today's app; the rest depends on them.
 
 ### Step 1: The On-device switch (#9)
 
 Captions and translation, fully on the device.
 
-| Where                                               | What                                                              |
-| --------------------------------------------------- | ----------------------------------------------------------------- |
-| new `lib/device/support.ts`                         | Laptop or phone, WebGPU, memory and storage checks                |
-| new `lib/device/omni.ts`, `whisper.ts`, `worker.ts` | The two runtimes behind one small interface                       |
-| new `lib/device/scheduler.ts`                       | The GPU queue, with priorities and cancelling                     |
-| new `lib/device/models.ts`                          | Download, progress, storage, delete; file versions pinned         |
-| new `lib/engines/device.ts`, `registry.ts`          | The `device` provider replaces the "coming soon" one              |
-| `lib/engines/types.ts`                              | Statuses for "needs download" and "downloading"                   |
-| `lib/settings/engine-settings.ts`                   | `onDevice` and the caption model; older saved settings still load |
-| Processing dialog, home page                        | The switch; Server and Custom controls hidden while it's on       |
-| Language menu                                       | Korean and English only while it's on                             |
+| Where                                           | What                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------- |
+| new `lib/device/support.ts`                     | Laptop or phone, WebGPU, memory and storage checks                |
+| new `lib/device/nano.ts`, `lfm.ts`, `worker.ts` | The two runtimes behind one small interface                       |
+| new `lib/device/scheduler.ts`                   | The GPU queue, with priorities and cancelling                     |
+| new `lib/device/models.ts`                      | Download, progress, storage, delete; file versions pinned         |
+| new `lib/engines/device.ts`, `registry.ts`      | The `device` provider replaces the "coming soon" one              |
+| `lib/engines/types.ts`                          | Statuses for "needs download" and "downloading"                   |
+| `lib/settings/engine-settings.ts`               | `onDevice` and the caption model; older saved settings still load |
+| Processing dialog, home page                    | The switch; Server and Custom controls hidden while it's on       |
+| Language menu                                   | Korean and English only while it's on                             |
 
-- Whisper detects the language in auto mode. LFM3 has to be told, so with LFM3 captions the user
-  picks a direction unless step 0 finds a reliable way to detect it.
+- Nano can detect the language but doesn't say which it heard, so read it off the text as the Cohere
+  server change does. Clips under 1.5 s are its weak spot.
 - Live drafts re-transcribe about once a second. Off by default on the device until measured.
 - LFM3 also writes the Summary, in smaller parts than the server uses.
 
@@ -304,5 +330,8 @@ Send audio to `/v1/chat/completions` as an `input_audio` part, images as `image_
 - [LFM3-Omni-2B](https://huggingface.co/LiquidAI/LFM3-Omni-2B) and its
   [GGUF files](https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF)
 - [wllama](https://github.com/ngxson/wllama)
-- [Whisper turbo for the browser](https://huggingface.co/onnx-community/whisper-large-v3-turbo)
+- Cohere Transcribe 2 Nano: [model](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano),
+  [encoder](https://huggingface.co/kaptionai/cohere-transcribe-2-nano-web) and
+  [decoder](https://huggingface.co/danyalmalik/Cohere-Transcribe-2-Nano-ONNX-WebGPU) for the browser
+- [LFM3-1.7B for the browser](https://huggingface.co/onnx-community/LFM3-1.7B-ONNX)
 - [FLEURS](https://huggingface.co/datasets/google/fleurs)
