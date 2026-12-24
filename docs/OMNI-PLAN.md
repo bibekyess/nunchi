@@ -31,8 +31,9 @@ What to do next, on a laptop with a GPU and a current Chrome or Edge:
 2. Build the hidden test page in [step 0](#step-0-prove-it-on-a-real-laptop-8) and fill in its table.
 3. If it passes, continue with step 1. If not, see "If it fails" in step 0.
 
-**Not proven yet:** nobody has run LFM3-Omni through wllama in a browser for this project, and
-there are no WebGPU speed numbers. Everything below was measured outside a browser.
+**Tried once, too slow:** on a laptop with built-in Intel Arc graphics the model loads and understands
+Korean, but misses the speed bar. See the results in [step 0](#step-0-prove-it-on-a-real-laptop-8).
+Faster laptops are untested. Everything below was measured outside a browser.
 
 ## What was measured (2026-12-23)
 
@@ -162,17 +163,30 @@ wllama with the files above, takes a clip from the mic or a file, and shows timi
 Use at least 10 minutes of real Korean meeting audio that everyone agreed to record. Keep it out
 of git.
 
-| Check                                                | Bar                                  | Result |
-| ---------------------------------------------------- | ------------------------------------ | ------ |
-| Laptop, GPU, browser                                 |                                      |        |
-| LFM3 loads and answers on WebGPU                     | Works                                |        |
-| Whisper and LFM3 loaded together                     | No crash in 30 minutes               |        |
-| End of speech to start of translation, median        | 3 s or less                          |        |
-| Whisper captions, real meeting                       | Good enough to follow                |        |
-| LFM3 captions, same audio                            | Recorded for comparison              |        |
-| Assistant, 20 questions                              | 16 or more correct, nothing invented |        |
-| Korean voice, 10 sentences rated by a Korean speaker | 8 or more clear                      |        |
-| Heat and battery after 30 minutes                    | Usable                               |        |
+| Check                                                | Bar                                  | Result                                                                            |
+| ---------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------- |
+| Laptop, GPU, browser                                 |                                      | Core Ultra 7 155H, built-in Intel Arc (xe-lpg), 32 GB RAM, Windows 11, Chrome 159 |
+| LFM3 loads and answers on WebGPU                     | Works                                | Pass, in wllama and in Liquid's demo engine                                       |
+| Whisper and LFM3 loaded together                     | No crash in 30 minutes               | Not tested                                                                        |
+| End of speech to start of translation, median        | 3 s or less                          | **Fail**, LFM3 alone: 8.4 s with Liquid's engine, 22.8 s with wllama              |
+| Whisper captions, real meeting                       | Good enough to follow                | Not tested                                                                        |
+| LFM3 captions, same audio                            | Recorded for comparison              | Not tested on meeting audio                                                       |
+| Assistant, 20 questions                              | 16 or more correct, nothing invented | Not tested                                                                        |
+| Korean voice, 10 sentences rated by a Korean speaker | 8 or more clear                      | Not tested                                                                        |
+| Heat and battery after 30 minutes                    | Usable                               | Not tested                                                                        |
+
+**Result, 2026-12-24: no-go on this laptop.** The test ran LFM3 alone on the engines
+behind the two public demos, because `/lab/omni` isn't built yet. It used short FLEURS clips
+(read-aloud Korean), transcribed and then translated.
+
+- Median over 7 clips for Liquid's engine and 5 for wllama. On those same 5, Liquid's took 8.5 s.
+- Average caption errors: about 19% with Liquid's engine (8 clips), about 23% with wllama (6 clips).
+  The model files differ: wllama's demo uses Q4_0 for both the model and the projector.
+- wllama on the CPU, or split between CPU and GPU, was no answer: 18 to 31 s on a 10.6 s clip.
+- A second run with Liquid's engine was slower: 5 to 23 s to the first caption word. VS Code was
+  using about 26% of the GPU and CPU clocks were low.
+- LFM3 alone is the fallback for "too slow", and it's what failed here. Next: repeat this on a
+  faster laptop before building `/lab/omni`.
 
 **If it fails:** too slow with both models, try LFM3 alone. wllama doesn't work, try the ONNX
 files. Captions still poor, stop here and keep today's app; the rest depends on them.
