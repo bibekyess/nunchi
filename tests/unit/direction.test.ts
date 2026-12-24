@@ -18,7 +18,7 @@ describe('pickDirection', () => {
     expect(pickDirection(auto, 'ne')).toEqual({ sourceLang: 'ko', targetLang: 'en' });
   });
 
-  it('Nepali modes translate one way', () => {
+  it('Nepali modes translate one way (Nepali speech: sessions saved before Cohere)', () => {
     expect(pickDirection({ source: 'ne', target: 'en' }, 'hi')).toEqual({
       sourceLang: 'ne',
       targetLang: 'en',
@@ -40,8 +40,8 @@ describe('pickDirection', () => {
     for (const p of MODE_PRESETS) expect(modeId(p.mode)).toBe(p.id);
   });
 
-  it('offers auto first, then every one-way direction', () => {
-    expect(MODE_PRESETS.map((p) => p.id)).toEqual(['auto', 'ko-en', 'en-ko', 'ne-en', 'en-ne']);
+  it('offers auto first, then the one-way directions, none from Nepali speech', () => {
+    expect(MODE_PRESETS.map((p) => p.id)).toEqual(['auto', 'ko-en', 'en-ko', 'en-ne']);
     expect(MODE_PRESETS[0].group).toBe('auto');
   });
 });

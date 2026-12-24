@@ -1,5 +1,8 @@
 # 04 — How speech recognition works (and how nunchi uses it)
 
+> This chapter explains Whisper. nunchi also runs on Cohere Transcribe, which reports no language,
+> scores or word timings and ignores the prompt; see the 2026-12-23 entry in `docs/DECISIONS.md`.
+
 This chapter explains automatic speech recognition (ASR) with Whisper: what happens inside
 the model, what the HTTP API looks like, and the tricks nunchi uses to get good Korean
 transcripts out of it.

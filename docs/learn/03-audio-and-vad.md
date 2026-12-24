@@ -161,7 +161,7 @@ probability
  0.5 ┤─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  positive threshold (start)
  0.35┤· · · · · · · · · · · · · · · · · · · · · · ·  negative threshold (end)
  0.0 ┼──────────────────────────╨───────────────────────►  time
-          ▲ speech start         │◄── 600 ms ──►▲ speech end → clip
+          ▲ speech start         │◄── 800 ms ──►▲ speech end → clip
      ◄300ms►                     quiet frames    (redemption)
      pre-speech pad
 ```
@@ -170,7 +170,7 @@ probability
 | ---------------------------- | ---------------- | ----------------------------------------------------------------- |
 | `speechThreshold` (positive) | 0.5              | probability needed to **start** a line                            |
 | negative threshold           | threshold − 0.15 | probability below which frames count as **silence**               |
-| `redemptionMs`               | 600 ms           | how long silence must last before the line **ends**               |
+| `redemptionMs`               | 800 ms           | how long silence must last before the line **ends**               |
 | `minSpeechMs`                | 400 ms           | shorter "speech" is a **misfire** (cough, click) and is discarded |
 | `PRE_SPEECH_PAD_MS`          | 300 ms           | audio from _before_ the start is included                         |
 | `rejoin`                     | on               | re-hears two lines as one when a pause seems to cut a word        |
@@ -180,7 +180,7 @@ hovering around 0.5 would flip between speech and silence on every frame. A lowe
 threshold means speech must clearly drop off before it counts as silence. The 0.15 gap
 follows Silero's authors' convention (`vad-settings.ts:31`).
 
-**Why 600 ms of redemption?** The comment at `vad-settings.ts:17` says it: Korean speakers
+**Why 800 ms of redemption?** The comment at `vad-settings.ts:17` says it: Korean speakers
 pause mid-sentence. Shorter waits split sentences in half and hurt translation, while longer
 waits add lag to every line. The user can tune it from 300 to 1200 ms.
 

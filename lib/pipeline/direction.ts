@@ -10,11 +10,13 @@ export interface ModePreset {
   mode: TranslationMode;
 }
 
-/** One-way directions offered in the language menu, in display order. */
+/**
+ * One-way directions offered in the language menu, in display order. Nepali is only a target:
+ * the speech model (Cohere Transcribe) doesn't know it.
+ */
 const ONE_WAY: [Lang, Lang][] = [
   ['ko', 'en'],
   ['en', 'ko'],
-  ['ne', 'en'],
   ['en', 'ne'],
 ];
 

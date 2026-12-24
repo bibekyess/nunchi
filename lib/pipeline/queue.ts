@@ -1,6 +1,7 @@
 import type { Engines, TranslateRequest } from '@/lib/engines/types';
 import type { Clip } from '@/lib/audio/vad';
 import { EngineError } from '@/lib/errors';
+import { isAutoLang, langName } from '@/lib/languages';
 import type { SessionState } from '@/lib/session/store';
 import type { TranscriptionResult, TranslationContextItem, Utterance } from '@/lib/types';
 import { Semaphore } from '@/lib/util/concurrency';
@@ -263,7 +264,16 @@ export class PipelineQueue {
         ),
       );
     } catch (err) {
-      if (!job.signal.aborted) this.fail(id, err); // a dropped clip keeps its error
+      if (job.signal.aborted) return; // a dropped clip keeps its error
+      const { source } = mode;
+      const refused = err instanceof EngineError && err.kind === 'bad_request';
+      // A session saved in a direction the menu no longer offers, e.g. Nepali on Cohere.
+      if (refused && source !== 'auto' && !isAutoLang(source)) {
+        const message = `The speech-to-text server refused this clip. It may not support ${langName(source)}; pick another direction in the language menu.`;
+        this.fail(id, new EngineError('bad_request', message));
+      } else {
+        this.fail(id, err);
+      }
       return;
     } finally {
       if (this.jobs.get(id) === job) this.jobs.delete(id);
@@ -276,6 +286,7 @@ export class PipelineQueue {
       result,
       clipDurationMs,
       previousText: this.previousSource(u.seq),
+      auto: mode.source === 'auto',
     });
     if (reason) {
       this.patch(id, { status: 'skipped', sourceText: result.text || undefined, draft: undefined });
@@ -286,11 +297,10 @@ export class PipelineQueue {
       this.deps.getState().session?.mode ?? mode,
       result.language,
     );
-    const rejoined = await this.rejoin(
-      u.seq,
-      { text: result.text, lang: sourceLang, clip },
-      signal,
-    );
+    // A server that gives no segments (Cohere Transcribe) has no word timings to split by either.
+    const rejoined = result.segments.length
+      ? await this.rejoin(u.seq, { text: result.text, lang: sourceLang, clip }, signal)
+      : undefined;
     if (signal.aborted) return;
     // A line split off by a rejoin starts with the tail of the cut word: never join it again.
     if (rejoined === undefined && (!this.recent || this.recent.seq < u.seq)) {
@@ -355,6 +365,7 @@ export class PipelineQueue {
       result,
       clipDurationMs: recent.clip.durationMs + line.clip.durationMs,
       previousText: this.previousSource(prev.seq),
+      auto: session.mode.source === 'auto',
     });
     const mode = this.deps.getState().session?.mode ?? session.mode;
     const lang = pickDirection(mode, result.language).sourceLang;

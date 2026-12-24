@@ -243,7 +243,7 @@ Engines Phase 1).
 
 ## Part 8: Rejoining a line cut mid-word
 
-The VAD ends a line after 600 ms of quiet, and people pause mid-sentence. When a pause falls
+The VAD ends a line after 800 ms of quiet, and people pause mid-sentence. When a pause falls
 inside a word, Whisper mishears both halves:
 
 ```

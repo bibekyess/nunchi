@@ -283,6 +283,11 @@ export function errorResponse(log: RequestLog, err: unknown): Response {
   if (err instanceof NotConfiguredError) return notConfigured(err.service);
   if (err instanceof UpstreamError) {
     log.error('upstream failed', upstreamFields(err));
+    // The clip or its language was refused (Cohere Transcribe has no Nepali): sending it again
+    // won't help, so not a 502, which the browser retries.
+    if (err.service === 'speaches' && err.status === 400) {
+      return jsonError('bad_request', 'The speech-to-text server refused this clip.');
+    }
     return jsonError(
       err.code,
       err.code === 'upstream_timeout'

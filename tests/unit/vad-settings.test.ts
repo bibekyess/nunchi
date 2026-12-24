@@ -47,7 +47,7 @@ describe('toMicVadOptions', () => {
     expect(toMicVadOptions(DEFAULT_VAD_SETTINGS)).toEqual({
       positiveSpeechThreshold: 0.5,
       negativeSpeechThreshold: 0.35,
-      redemptionMs: 600,
+      redemptionMs: 800,
       preSpeechPadMs: 300,
       minSpeechMs: 400,
     });

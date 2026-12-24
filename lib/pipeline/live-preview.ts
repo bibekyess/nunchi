@@ -4,15 +4,21 @@ import { hallucinationReason } from './hallucinations';
 
 /** How often the speech in progress is transcribed again while someone talks. */
 export const PREVIEW_INTERVAL_MS = 1000;
-/** Shorter than this, Whisper mostly guesses; wait for more audio. */
-export const PREVIEW_MIN_MS = 700;
+/**
+ * Shorter than this, the model mostly guesses, and Cohere Transcribe may pick the wrong language;
+ * wait for more audio.
+ */
+export const PREVIEW_MIN_MS = 1500;
+
+/** Models end audio cut off mid-sentence with a period; an ellipsis stays. */
+const TRAILING_PERIOD = /(?<!\.)[.。]$/u;
 
 export interface LivePreviewDeps {
   /** Audio of the speech in progress, or null between lines. */
   audio: () => Float32Array | null;
   speech: () => SpeechEngine;
   /** Language, prompt and hint for the line being spoken. */
-  options: () => Omit<TranscribeOptions, 'signal' | 'words'>;
+  options: () => Omit<TranscribeOptions, 'signal' | 'words' | 'partial'>;
   /** The text of the line before, to drop a draft that just repeats it. */
   previousText: () => string | undefined;
   /** False skips a round: drafts are off, offline, or the real queue is backed up. */
@@ -99,16 +105,19 @@ export class LivePreview {
     this.inFlight = job;
     let text: string | undefined;
     try {
+      const options = this.deps.options();
       const result = await this.deps.speech().transcribe(audio, {
-        ...this.deps.options(),
+        ...options,
+        partial: true,
         signal: job.signal,
       });
       const junk = hallucinationReason({
         result,
         clipDurationMs: samplesToMs(audio.length),
         previousText: this.deps.previousText(),
+        auto: options.language === 'auto',
       });
-      text = junk ? undefined : result.text.trim();
+      text = junk ? undefined : result.text.trim().replace(TRAILING_PERIOD, '');
     } catch {
       // A draft is a nicety: the clip's own transcription reports real failures.
     } finally {

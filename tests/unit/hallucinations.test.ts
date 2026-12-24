@@ -41,6 +41,17 @@ describe('hallucinationReason', () => {
     expect(hallucinationReason({ result: mixed, clipDurationMs: 600 })).toBeNull();
   });
 
+  it('drops another script in auto mode only', () => {
+    const arabic = result('شكرا لك');
+    expect(hallucinationReason({ result: arabic, clipDurationMs: 900, auto: true })).toBe(
+      'other-script',
+    );
+    expect(hallucinationReason({ result: arabic, clipDurationMs: 900 })).toBeNull();
+    expect(
+      hallucinationReason({ result: result('네, OK.'), clipDurationMs: 900, auto: true }),
+    ).toBeNull();
+  });
+
   it('drops a short exact repeat of the previous line', () => {
     expect(
       hallucinationReason({
