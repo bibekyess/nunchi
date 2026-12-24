@@ -1,15 +1,15 @@
-import type { DeviceLang } from './protocol';
+import type { SpokenLang } from './protocol';
 
 /** Ends the transcript. */
-export const NANO_END = 3;
+export const COHERE_END = 3;
 
 // Token ids from the model's cohere.json: decoder start, start of context, start of transcript,
 // punctuation on, then "verbatim" and the language.
 const PREFIX = [13764, 7, 4, 5];
 const VERBATIM = 221;
-const LANGUAGE: Record<DeviceLang, number> = { ko: 110, en: 62 };
+const LANGUAGE: Record<SpokenLang, number> = { ko: 110, en: 62, auto: 21 };
 
-export const nanoPrompt = (lang: DeviceLang): number[] => [...PREFIX, VERBATIM, LANGUAGE[lang]];
+export const coherePrompt = (lang: SpokenLang): number[] => [...PREFIX, VERBATIM, LANGUAGE[lang]];
 
 /** The most likely next token: the index of the highest score in the last `vocab` values. */
 export function lastArgmax(logits: ArrayLike<number>, vocab: number): number {

@@ -8,25 +8,52 @@ export const MODEL_CACHE = 'nunchi-models';
 /** Where scripts/copy-device-assets.mjs puts onnxruntime-web. */
 export const ORT_PATH = '/ort/';
 
-// The decoder repo's own encoder is 8-bit and 415 MB. This 4-bit one was as accurate on our clips.
-const NANO_ENCODER = {
-  repo: 'kaptionai/cohere-transcribe-2-nano-web',
-  revision: '263517a604acb1ff7f080f421204b6143504fbe6',
-  file: 'q4/encoder.onnx',
-};
-const NANO_DECODER = {
+const fileUrl = (repo: string, revision: string, file: string) =>
+  `${HUB}/${repo}/resolve/${revision}/${file}`;
+
+export type CaptionModel = 'nano' | 'full';
+
+export interface CaptionFiles {
+  encoderUrl: string;
+  /** Weights stored beside the encoder, and the name the encoder looks them up by. */
+  encoderData?: { url: string; path: string };
+  decoderUrl: string;
+  tokenizer: { repo: string; revision: string };
+  bytes: number;
+}
+
+const NANO = {
   repo: 'danyalmalik/Cohere-Transcribe-2-Nano-ONNX-WebGPU',
   revision: '42705b9fbaa9a4084e9117528d657d5626a42f3f',
-  file: 'decoder.onnx',
+};
+const FULL = {
+  repo: 'danyalmalik/Cohere-Transcribe-2-ONNX-WebGPU',
+  revision: '7a19d44abc48dff23bbb90e75f784c6ca5c517ab',
 };
 
-const fileUrl = (f: { repo: string; revision: string; file: string }) =>
-  `${HUB}/${f.repo}/resolve/${f.revision}/${f.file}`;
-
-export const NANO = {
-  encoderUrl: fileUrl(NANO_ENCODER),
-  decoderUrl: fileUrl(NANO_DECODER),
-  tokenizer: { repo: NANO_DECODER.repo, revision: NANO_DECODER.revision },
+/** Cohere Transcribe 2 in its two sizes. Same prompt, audio input and tokens. */
+export const CAPTION_MODELS: Record<CaptionModel, CaptionFiles> = {
+  nano: {
+    // NANO's own encoder is 8-bit and 415 MB. This 4-bit one was as accurate on our clips.
+    encoderUrl: fileUrl(
+      'kaptionai/cohere-transcribe-2-nano-web',
+      '263517a604acb1ff7f080f421204b6143504fbe6',
+      'q4/encoder.onnx',
+    ),
+    decoderUrl: fileUrl(NANO.repo, NANO.revision, 'decoder.onnx'),
+    tokenizer: NANO,
+    bytes: 291_000_000,
+  },
+  full: {
+    encoderUrl: fileUrl(FULL.repo, FULL.revision, 'encoder.onnx'),
+    encoderData: {
+      url: fileUrl(FULL.repo, FULL.revision, 'encoder.onnx.data'),
+      path: 'encoder.onnx.data',
+    },
+    decoderUrl: fileUrl(FULL.repo, FULL.revision, 'decoder.onnx'),
+    tokenizer: FULL,
+    bytes: 1_466_000_000,
+  },
 };
 
 export const LFM = {
@@ -35,5 +62,7 @@ export const LFM = {
   dtype: 'q4f16',
 } as const;
 
-/** About 233 MB + 58 MB for captions and 1,087 MB for text. */
-export const DOWNLOAD_BYTES = 1_378_000_000;
+const LFM_BYTES = 1_087_000_000;
+
+/** Everything one choice of caption model needs, translation included. */
+export const downloadBytes = (captions: CaptionModel) => CAPTION_MODELS[captions].bytes + LFM_BYTES;

@@ -1,10 +1,15 @@
+import type { CaptionModel } from './models';
+
 /** Languages the on-device models translate between. */
 export type DeviceLang = 'ko' | 'en';
 
+/** What the caption model is told to expect. */
+export type SpokenLang = DeviceLang | 'auto';
+
 export type DeviceRequest =
-  | { type: 'load' }
+  | { type: 'load'; captions: CaptionModel }
   /** One finished line of speech, 16 kHz mono. Lines run one at a time, in order. */
-  | { type: 'line'; id: number; audio: Float32Array; lang: DeviceLang };
+  | { type: 'line'; id: number; audio: Float32Array; lang: SpokenLang };
 
 export type DeviceEvent =
   | { type: 'progress'; loadedBytes: number }

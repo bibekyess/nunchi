@@ -1,4 +1,4 @@
-import { DOWNLOAD_BYTES, MODEL_CACHE } from './models';
+import { MODEL_CACHE } from './models';
 
 export type DeviceSupport = { ok: true; gpu: string } | { ok: false; reason: string };
 
@@ -32,11 +32,11 @@ export async function checkSupport(nav: Navigator = navigator): Promise<DeviceSu
 }
 
 /** Why the download won't fit, or null. Files that are already saved don't count against it. */
-export async function storageProblem(storage: StorageManager = navigator.storage) {
+export async function storageProblem(needed: number, storage: StorageManager = navigator.storage) {
   const { quota = 0, usage = 0 } = await storage.estimate();
-  if (quota >= DOWNLOAD_BYTES) return null;
+  if (quota >= needed) return null;
   const gb = (n: number) => (n / 1e9).toFixed(1);
-  return `The models need ${gb(DOWNLOAD_BYTES)} GB, but this browser allows ${gb(quota)} GB (${gb(usage)} GB used).`;
+  return `The models need ${gb(needed)} GB, but this browser allows ${gb(quota)} GB (${gb(usage)} GB used).`;
 }
 
 export const deleteModels = () => caches.delete(MODEL_CACHE);

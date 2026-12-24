@@ -223,6 +223,23 @@ All of it is short FLEURS clips (read-aloud Korean), not a real meeting.
 - **Slower and dropped:** Nano on wllama, and Nano with its decoder on the CPU.
 - **NPU:** the laptop has one, but Chrome doesn't offer it to web pages (no WebNN).
 
+**Nano against the full Transcribe 2 (2B, 4-bit, 1.47 GB), in the lab with language detection on:**
+
+| Same recording for both                               | Nano  | Full  |
+| ----------------------------------------------------- | ----- | ----- |
+| 8 Korean clips, caption errors                        | 5.8%  | 5.3%  |
+| Translation starts, median                            | 0.9 s | 1.8 s |
+| Translation starts, slowest line                      | 1.6 s | 3.8 s |
+| 5 of those clips cut into short lines, caption errors | 25.2% | 21.4% |
+| Translation starts, median                            | 0.6 s | 1.2 s |
+
+- **The bigger model helps a little; line length matters far more.** The short lines were cut by hand every
+  2 to 3 s, so they're harsher than real speech, and some words were lost by the speech detector rather than
+  the model. Try a longer pause before a line ends: there is time to spare.
+- **First try with a real voice** (22 short lines, Nano): fast, English captions good, Korean captions weak,
+  and 9 translations came with notes or were replaced by them. LFM3-1.7B needs comparing with other models.
+- Cohere's own Korean scores are close too: 2.28% for the full model, 2.67% for Nano, 2.68% for Whisper turbo.
+
 **If it fails:** too slow, end lines sooner and translate each finished sentence before the line ends.
 Captions still poor on real audio, stop here and keep today's app; the rest depends on them.
 
@@ -230,17 +247,17 @@ Captions still poor on real audio, stop here and keep today's app; the rest depe
 
 Captions and translation, fully on the device.
 
-| Where                                           | What                                                              |
-| ----------------------------------------------- | ----------------------------------------------------------------- |
-| new `lib/device/support.ts`                     | Laptop or phone, WebGPU, memory and storage checks                |
-| new `lib/device/nano.ts`, `lfm.ts`, `worker.ts` | The two runtimes behind one small interface                       |
-| new `lib/device/scheduler.ts`                   | The GPU queue, with priorities and cancelling                     |
-| new `lib/device/models.ts`                      | Download, progress, storage, delete; file versions pinned         |
-| new `lib/engines/device.ts`, `registry.ts`      | The `device` provider replaces the "coming soon" one              |
-| `lib/engines/types.ts`                          | Statuses for "needs download" and "downloading"                   |
-| `lib/settings/engine-settings.ts`               | `onDevice` and the caption model; older saved settings still load |
-| Processing dialog, home page                    | The switch; Server and Custom controls hidden while it's on       |
-| Language menu                                   | Korean and English only while it's on                             |
+| Where                                             | What                                                              |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
+| new `lib/device/support.ts`                       | Laptop or phone, WebGPU, memory and storage checks                |
+| new `lib/device/cohere.ts`, `lfm.ts`, `worker.ts` | The two runtimes behind one small interface                       |
+| new `lib/device/scheduler.ts`                     | The GPU queue, with priorities and cancelling                     |
+| new `lib/device/models.ts`                        | Download, progress, storage, delete; file versions pinned         |
+| new `lib/engines/device.ts`, `registry.ts`        | The `device` provider replaces the "coming soon" one              |
+| `lib/engines/types.ts`                            | Statuses for "needs download" and "downloading"                   |
+| `lib/settings/engine-settings.ts`                 | `onDevice` and the caption model; older saved settings still load |
+| Processing dialog, home page                      | The switch; Server and Custom controls hidden while it's on       |
+| Language menu                                     | Korean and English only while it's on                             |
 
 - Nano can detect the language but doesn't say which it heard, so read it off the text as the Cohere
   server change does. Clips under 1.5 s are its weak spot.

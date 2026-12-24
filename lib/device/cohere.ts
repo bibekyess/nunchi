@@ -1,8 +1,8 @@
 import { AutoTokenizer, CohereAsrFeatureExtractor } from '@huggingface/transformers';
 import * as ort from 'onnxruntime-web-device/webgpu';
-import { MODEL_CACHE, NANO } from './models';
-import { lastArgmax, NANO_END, nanoPrompt } from './nano-prompt';
-import type { DeviceLang } from './protocol';
+import { COHERE_END, coherePrompt, lastArgmax } from './cohere-prompt';
+import { CAPTION_MODELS, MODEL_CACHE, type CaptionModel } from './models';
+import type { SpokenLang } from './protocol';
 
 /** The model accepts 512 positions; a 25 s line needs around 100. */
 const MAX_TOKENS = 448;
@@ -51,26 +51,34 @@ async function modelFile(url: string, onBytes: (loaded: number) => void): Promis
   return bytes;
 }
 
-export interface Nano {
+export interface Cohere {
   transcribe(
     audio: Float32Array,
-    lang: DeviceLang,
+    lang: SpokenLang,
     onText: (text: string) => void,
   ): Promise<string>;
 }
 
-/** Cohere Transcribe 2 Nano: an encoder run once per line, then a decoder run once per token. */
-export async function loadNano(onBytes: (file: string, loaded: number) => void): Promise<Nano> {
-  const [tokenizer, encoderBytes, decoderBytes] = await Promise.all([
-    AutoTokenizer.from_pretrained(NANO.tokenizer.repo, { revision: NANO.tokenizer.revision }),
-    modelFile(NANO.encoderUrl, (n) => onBytes(NANO.encoderUrl, n)),
-    modelFile(NANO.decoderUrl, (n) => onBytes(NANO.decoderUrl, n)),
+/** Cohere Transcribe 2: an encoder run once per line, then a decoder run once per token. */
+export async function loadCohere(
+  model: CaptionModel,
+  onBytes: (file: string, loaded: number) => void,
+): Promise<Cohere> {
+  const files = CAPTION_MODELS[model];
+  const get = (url: string) => modelFile(url, (n) => onBytes(url, n));
+  const { encoderData } = files;
+  const [tokenizer, encoderBytes, externalData, decoderBytes] = await Promise.all([
+    AutoTokenizer.from_pretrained(files.tokenizer.repo, { revision: files.tokenizer.revision }),
+    get(files.encoderUrl),
+    encoderData && get(encoderData.url).then((data) => [{ path: encoderData.path, data }]),
+    get(files.decoderUrl),
   ]);
   const features = new CohereAsrFeatureExtractor(FEATURES);
   // Everything but the scores stays on the GPU between steps; copying it back is what's slow.
   const encoder = await ort.InferenceSession.create(encoderBytes, {
     executionProviders: ['webgpu'],
     preferredOutputLocation: 'gpu-buffer',
+    ...(externalData && { externalData }),
   });
   const layers = encoder.outputNames.filter((n) => n.startsWith('cross_key.')).length;
   const kept = Array.from({ length: layers }, (_, i) => [`present_key.${i}`, `present_value.${i}`]);
@@ -100,7 +108,7 @@ export async function loadNano(onBytes: (file: string, loaded: number) => void):
         Object.values(tensors).forEach((t) => t.dispose());
 
       try {
-        let feed = nanoPrompt(lang);
+        let feed = coherePrompt(lang);
         const tokens: number[] = [];
         let text = '';
         while (tokens.length < MAX_TOKENS) {
@@ -114,7 +122,7 @@ export async function loadNano(onBytes: (file: string, loaded: number) => void):
             Object.entries(present).map(([n, t]) => [n.replace('present_', 'past_'), t]),
           );
           const next = lastArgmax(logits.data as Float32Array, logits.dims[2]);
-          if (next === NANO_END) break;
+          if (next === COHERE_END) break;
           tokens.push(next);
           feed = [next];
           text = tokenizer.decode(tokens, { skip_special_tokens: true }).trim();

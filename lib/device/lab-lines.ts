@@ -77,11 +77,14 @@ const TIMES = [
 ] as const satisfies readonly (readonly [string, keyof LabLine])[];
 
 /** Timings as a Markdown table, for the plan. Never includes what was said. */
-export function timingsMarkdown(lines: LabLine[], about: { gpu: string; pauseMs: number }): string {
+export function timingsMarkdown(
+  lines: LabLine[],
+  about: { gpu: string; captions: string; pauseMs: number },
+): string {
   const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
   const errors = lines.filter((l) => l.error).length;
   return [
-    `GPU: ${about.gpu}. ${lines.length} lines, ${errors} failed.`,
+    `GPU: ${about.gpu}. Captions: ${about.captions}. ${lines.length} lines, ${errors} failed.`,
     `Times start when a line ends, ${seconds(about.pauseMs)} after the last word.`,
     '',
     row(['Line', 'Length', ...TIMES.map(([name]) => name)]),

@@ -14,6 +14,8 @@ Step 0 of `OMNI-PLAN.md`: a hidden page that runs captions and translation on th
   WebGPU build (27 MB) into `public/ort`, because the security policy blocks loading it from a CDN.
 - **Everything runs in a Web Worker,** created only by "Load models". One line at a time: both
   models share the GPU.
+- **Nano or the full Transcribe 2** can be chosen for captions. The language is read off the caption, so a
+  line is always translated into the other language, whatever was selected.
 - **Files are pinned to exact revisions** and kept in one browser cache, `nunchi-models`.
 - **Recordings play through the normal speech detector at normal speed,** so lines and queueing are
   what a real meeting would give. "Copy timings" never includes what was said.

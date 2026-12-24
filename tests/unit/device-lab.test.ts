@@ -8,8 +8,9 @@ import {
   type LabLine,
 } from '@/lib/device/lab-lines';
 import { firstLine, maxTranslationTokens } from '@/lib/device/limits';
-import { DOWNLOAD_BYTES } from '@/lib/device/models';
-import { lastArgmax, nanoPrompt } from '@/lib/device/nano-prompt';
+import { captionLang } from '@/lib/device/caption-lang';
+import { coherePrompt, lastArgmax } from '@/lib/device/cohere-prompt';
+import { downloadBytes } from '@/lib/device/models';
 import type { DeviceEvent } from '@/lib/device/protocol';
 import { checkSupport, storageProblem } from '@/lib/device/support';
 
@@ -68,23 +69,31 @@ describe('lab lines', () => {
       at(2000, { type: 'caption', id: 1, text: '비밀', done: true }),
       at(2500, { type: 'translation', id: 1, text: 'secret', done: true }),
     ]);
-    const text = timingsMarkdown(lines, { gpu: 'intel xe-lpg', pauseMs: 600 });
-    expect(text).toContain('GPU: intel xe-lpg. 1 lines, 0 failed.');
+    const text = timingsMarkdown(lines, { gpu: 'intel xe-lpg', captions: 'nano', pauseMs: 600 });
+    expect(text).toContain('GPU: intel xe-lpg. Captions: nano. 1 lines, 0 failed.');
     expect(text).toContain('| 1 | 4.0 s | – | 2.0 s | 2.0 s | 2.5 s | 2.5 s |');
     expect(text).not.toMatch(/비밀|secret/);
   });
 });
 
-describe('nano prompt', () => {
+describe('caption prompt', () => {
   it('ends with verbatim and the language', () => {
-    expect(nanoPrompt('ko')).toEqual([13764, 7, 4, 5, 221, 110]);
-    expect(nanoPrompt('en').at(-1)).toBe(62);
+    expect(coherePrompt('ko')).toEqual([13764, 7, 4, 5, 221, 110]);
+    expect(coherePrompt('en').at(-1)).toBe(62);
+    expect(coherePrompt('auto').at(-1)).toBe(21);
   });
 
   it('reads the scores of the last position only', () => {
     expect(lastArgmax([9, 0, 0, 0, 1, 5], 3)).toBe(2);
     expect(lastArgmax([-3, -1, -2], 3)).toBe(1);
   });
+});
+
+it('reads the language off the caption, allowing for English words in Korean speech', () => {
+  expect(captionLang('Why is it like that?')).toBe('en');
+  expect(captionLang('그러면 어떻게 해야 돼?')).toBe('ko');
+  expect(captionLang('API 서버 deploy 했어요.')).toBe('ko');
+  expect(captionLang('We met at 강남 with the whole team.')).toBe('en');
 });
 
 it('keeps only the first line of a translation', () => {
@@ -124,7 +133,7 @@ describe('support', () => {
   it('refuses when the browser allows too little storage', async () => {
     const storage = (quota: number) =>
       ({ estimate: async () => ({ quota, usage: 0 }) }) as unknown as StorageManager;
-    expect(await storageProblem(storage(DOWNLOAD_BYTES))).toBeNull();
-    expect(await storageProblem(storage(5e8))).toContain('allows 0.5 GB');
+    expect(await storageProblem(downloadBytes('full'), storage(downloadBytes('full')))).toBeNull();
+    expect(await storageProblem(downloadBytes('nano'), storage(5e8))).toContain('allows 0.5 GB');
   });
 });

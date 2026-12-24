@@ -13,8 +13,8 @@ import {
   timingsMarkdown,
   type LabLine,
 } from '@/lib/device/lab-lines';
-import { DOWNLOAD_BYTES } from '@/lib/device/models';
-import type { DeviceEvent, DeviceLang, DeviceRequest } from '@/lib/device/protocol';
+import { downloadBytes, type CaptionModel } from '@/lib/device/models';
+import type { DeviceEvent, DeviceRequest, SpokenLang } from '@/lib/device/protocol';
 import {
   checkSupport,
   deleteModels,
@@ -32,16 +32,23 @@ interface Input {
 }
 
 const LANGS = [
+  { value: 'auto', label: 'Detect' },
   { value: 'ko', label: 'Korean' },
   { value: 'en', label: 'English' },
-] as const satisfies readonly { value: DeviceLang; label: string }[];
+] as const satisfies readonly { value: SpokenLang; label: string }[];
+
+const CAPTION_CHOICES = [
+  { value: 'nano', label: 'Nano' },
+  { value: 'full', label: 'Full' },
+] as const satisfies readonly { value: CaptionModel; label: string }[];
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export function OmniLab() {
   const [support, setSupport] = useState<DeviceSupport | null>(null);
   const [models, setModels] = useState<Models>({ state: 'off' });
-  const [lang, setLang] = useState<DeviceLang>('ko');
+  const [captions, setCaptions] = useState<CaptionModel>('nano');
+  const [lang, setLang] = useState<SpokenLang>('auto');
   const [input, setInput] = useState<Input['kind'] | 'opening' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -51,7 +58,7 @@ export function OmniLab() {
   const current = useRef<Input | null>(null);
   const mounted = useRef(false);
   const nextId = useRef(1);
-  const spoken = useRef<DeviceLang>(lang);
+  const spoken = useRef<SpokenLang>(lang);
 
   useEffect(() => {
     let gone = false;
@@ -81,7 +88,7 @@ export function OmniLab() {
     setNote(null);
     setModels({ state: 'loading', loadedBytes: 0 });
     try {
-      const full = await storageProblem();
+      const full = await storageProblem(downloadBytes(captions));
       if (full) throw new Error(full);
       await navigator.storage.persist();
     } catch (err) {
@@ -104,7 +111,7 @@ export function OmniLab() {
       else if (data.type === 'load-error') fail(data.message);
       else dispatch({ type: 'event', event: data, at: performance.now() });
     };
-    w.postMessage({ type: 'load' } satisfies DeviceRequest);
+    w.postMessage({ type: 'load', captions } satisfies DeviceRequest);
   };
 
   const onClip = useCallback(({ audio, durationMs }: Clip) => {
@@ -190,7 +197,11 @@ export function OmniLab() {
 
   const copyTimings = async () => {
     const gpu = support?.ok ? support.gpu : 'unknown';
-    const text = timingsMarkdown(lines, { gpu, pauseMs: loadVadSettings().redemptionMs });
+    const text = timingsMarkdown(lines, {
+      gpu,
+      captions,
+      pauseMs: loadVadSettings().redemptionMs,
+    });
     try {
       await navigator.clipboard.writeText(text);
       setNote('Copied the timings. They include no speech or text.');
@@ -219,8 +230,20 @@ export function OmniLab() {
 
       <Card className="flex flex-col gap-3">
         <h2 className="text-sm font-medium">Models</h2>
+        <SegmentedControl
+          label="Caption model"
+          variant="soft"
+          className="self-start"
+          value={captions}
+          onChange={(value) => {
+            if (value === captions || input !== null || waiting > 0) return;
+            unload();
+            setCaptions(value);
+          }}
+          options={CAPTION_CHOICES}
+        />
         <p role="status" className="text-sm text-ink-muted">
-          {modelStatus(support, models)}
+          {modelStatus(support, models, downloadBytes(captions))}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -319,16 +342,16 @@ export function OmniLab() {
   );
 }
 
-function modelStatus(support: DeviceSupport | null, models: Models): string {
+function modelStatus(support: DeviceSupport | null, models: Models, bytes: number): string {
   const gb = (n: number) => (n / 1e9).toFixed(1);
   if (!support) return 'Checking this computer…';
   if (!support.ok) return support.reason;
   if (models.state === 'ready') return `Ready on ${support.gpu}, in ${seconds(models.loadMs)}.`;
   if (models.state === 'off') {
-    return `GPU: ${support.gpu}. Downloads ${gb(DOWNLOAD_BYTES)} GB once, then reuses it.`;
+    return `GPU: ${support.gpu}. Downloads ${gb(bytes)} GB once, then reuses it.`;
   }
-  return models.loadedBytes < DOWNLOAD_BYTES * 0.99
-    ? `Loading ${gb(models.loadedBytes)} of ${gb(DOWNLOAD_BYTES)} GB…`
+  return models.loadedBytes < bytes * 0.99
+    ? `Loading ${gb(models.loadedBytes)} of ${gb(bytes)} GB…`
     : 'Preparing the models…';
 }
 
