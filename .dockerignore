@@ -7,6 +7,7 @@ coverage
 test-results
 playwright-report
 public/vad
+public/ort
 tests
 .env*
 !.env.example

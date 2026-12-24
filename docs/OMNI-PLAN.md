@@ -33,7 +33,8 @@ What to do next, on a laptop with a GPU and a current Chrome or Edge:
 3. If it passes, continue with step 1. If not, see "If it fails" in step 0.
 
 **Promising, not yet passed:** on a laptop with built-in Intel Arc graphics, Nano captions plus LFM3
-translation come close to the speed bar. Real meeting audio is untested.
+translation meet the speed bar on short clips. Some translations are wrong, and real meeting audio is
+untested.
 
 ## What was measured (2026-12-23)
 
@@ -181,8 +182,8 @@ of git.
 | ---------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------- |
 | Laptop, GPU, browser                                 |                                      | Core Ultra 7 155H, built-in Intel Arc (xe-lpg), 32 GB RAM, Windows 11, Chrome 159 |
 | Models load and answer on WebGPU                     | Works                                | Pass                                                                              |
-| Both models loaded together                          | No crash in 30 minutes               | Loaded together, 12 clips. 30 minutes not tested                                  |
-| End of speech to start of translation, median        | 3 s or less                          | **Close:** 3.2 s plus the pause that ends a line. See below                       |
+| Both models loaded together                          | No crash in 30 minutes               | Loaded together in the lab page. 30 minutes not tested                            |
+| End of speech to start of translation, median        | 3 s or less                          | **Pass on read-aloud clips:** 1.4 s, plus the 0.6 s pause that ends a line        |
 | Nano captions, real meeting                          | Good enough to follow                | Not tested                                                                        |
 | LFM3 captions, same audio                            | Recorded for comparison              | Read-aloud clips: about 19% errors, against 9% for Nano                           |
 | Assistant, 20 questions                              | 16 or more correct, nothing invented | Not tested                                                                        |
@@ -198,6 +199,7 @@ All of it is short FLEURS clips (read-aloud Korean), not a real meeting.
 | Nano, full caption                              | 9.9 s              | 2.4 s                               |
 | LFM3-Omni doing both jobs, start of translation | 8.4 s              | 5.5 s                               |
 | Nano, then LFM3-Omni, start of translation      | Not tested         | 3.2 s                               |
+| **Nano, then LFM3-1.7B, in `/lab/omni`**        | Not tested         | **1.4 s** (finished in 2.3 s)       |
 
 - **The first runs weren't fair.** The laptop's firmware was holding the CPU at 1 to 2 GHz. The later
   runs were in performance mode and on battery, still partly limited. Which of the two helped is unknown.
@@ -209,6 +211,13 @@ All of it is short FLEURS clips (read-aloud Korean), not a real meeting.
 - **Those LFM3-Omni times used Liquid's demo engine,** which we can't use. Tested alone, LFM3-1.7B on
   transformers.js started translating in 0.3 s (median, 8 clips), against 1.6 s for LFM3-Omni on wllama.
   It got a number wrong ("2 million years" became "two hundred thousand").
+- **In the lab page:** 8 Korean clips played as one recording became 11 lines of 2 to 12 s. Translation
+  started in 0.9 to 2.7 s and no line waited for another. These lines are shorter than the 12 clips above,
+  so the two medians aren't a like-for-like comparison.
+- **Translation quality is now the main risk.** One of those 11 lines came out with the opposite meaning
+  ("mostly did not attend" became "largely attended"), and in a separate test 30 million won became 33 million.
+- **The small model needs a short prompt.** The server's prompt made it repeat the Korean on 2 of 6 lines.
+  It also adds notes after some translations, so the lab keeps only the first line.
 - **Caption errors,** same 8 clips: about 9% for Nano, 19% for LFM3-Omni. The 4-bit Nano encoder was as
   accurate as the 8-bit one.
 - **Slower and dropped:** Nano on wllama, and Nano with its decoder on the CPU.

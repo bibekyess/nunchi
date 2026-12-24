@@ -2,6 +2,22 @@
 
 Changes to, or details not covered by, the implementation plan. Newest first.
 
+## 2026-12-24 — On-device lab (`/lab/omni`)
+
+Step 0 of `OMNI-PLAN.md`: a hidden page that runs captions and translation on the laptop's GPU.
+
+- **Two small models instead of LFM3-Omni:** Cohere Transcribe 2 Nano for captions, LFM3-1.7B for
+  text. LFM3-Omni made about twice the caption errors, and the only engine that ran it fast enough
+  has no licence.
+- **A second onnxruntime-web** (`onnxruntime-web-device`), pinned to the version transformers.js
+  uses, so both models share one copy. Speech detection keeps its own. `postinstall` copies the
+  WebGPU build (27 MB) into `public/ort`, because the security policy blocks loading it from a CDN.
+- **Everything runs in a Web Worker,** created only by "Load models". One line at a time: both
+  models share the GPU.
+- **Files are pinned to exact revisions** and kept in one browser cache, `nunchi-models`.
+- **Recordings play through the normal speech detector at normal speed,** so lines and queueing are
+  what a real meeting would give. "Copy timings" never includes what was said.
+
 ## 2026-11-20 — Live drafts while someone speaks
 
 - **The words show up while they're spoken, not after the pause.** While the speech detector

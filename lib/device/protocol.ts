@@ -1,0 +1,18 @@
+/** Languages the on-device models translate between. */
+export type DeviceLang = 'ko' | 'en';
+
+export type DeviceRequest =
+  | { type: 'load' }
+  /** One finished line of speech, 16 kHz mono. Lines run one at a time, in order. */
+  | { type: 'line'; id: number; audio: Float32Array; lang: DeviceLang };
+
+export type DeviceEvent =
+  | { type: 'progress'; loadedBytes: number }
+  | { type: 'ready'; loadMs: number }
+  | { type: 'load-error'; message: string }
+  /** The line left the queue. */
+  | { type: 'start'; id: number }
+  /** `text` is everything so far, not the new part. */
+  | { type: 'caption'; id: number; text: string; done: boolean }
+  | { type: 'translation'; id: number; text: string; done: boolean }
+  | { type: 'line-error'; id: number; message: string };
