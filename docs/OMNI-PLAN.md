@@ -272,8 +272,8 @@ Captions and translation, fully on the device.
 **Built.** How it works is in `DECISIONS.md` (The On-device switch). Still open:
 
 - **Speed over a long session.** A 10-minute session with the network cut ran without a failed line,
-  but fell behind: of 43 lines, 10 never got a translation and 1 no caption. A shorter rerun
-  crashed the page. The laptop was busy and on the Balanced power plan, and the cause wasn't found.
+  but fell behind: all 43 lines got a caption, but 10 were still waiting for a translation 15 seconds
+  after the speech ended. A shorter rerun crashed the page. The laptop was busy and on the Balanced power plan, and the cause wasn't found.
   Repeat it on a rested laptop.
 - A 30-minute session for heat and battery.
 - The summary runs on Hy-MT3, a translation model. A general model such as LFM3 should replace it.
