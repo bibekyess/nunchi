@@ -271,7 +271,11 @@ Captions and translation, fully on the device.
 
 **Built.** How it works is in `DECISIONS.md` (The On-device switch). Still open:
 
-- The 10-minute session with the network disconnected, and a 30-minute one for heat and battery.
+- **Speed over a long session.** A 10-minute session with the network cut ran without a failed line,
+  but fell behind: of 43 lines, 10 never got a translation and 1 no caption. A shorter rerun
+  crashed the page. The laptop was busy and on the Balanced power plan, and the cause wasn't found.
+  Repeat it on a rested laptop.
+- A 30-minute session for heat and battery.
 - The summary runs on Hy-MT3, a translation model. A general model such as LFM3 should replace it.
 - Live drafts stay off on the device until measured.
 
