@@ -21,6 +21,26 @@ afterEach(() => {
 });
 
 describe('the On-device switch', () => {
+  it('follows another tab switching it on, but only after this tab stops recording', async () => {
+    const items = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => items.get(k) ?? null });
+    vi.stubGlobal('window', new EventTarget());
+    vi.resetModules();
+    const { getOnDevice, ON_DEVICE_KEY } = await import('@/lib/settings/on-device');
+    const { sessionStore } = await import('@/lib/session/store');
+    const otherTab = (on: boolean) => {
+      items.set(ON_DEVICE_KEY, JSON.stringify({ on, captions: 'nano' }));
+      window.dispatchEvent(Object.assign(new Event('storage'), { key: ON_DEVICE_KEY }));
+    };
+    sessionStore.getState().setRecorder('listening');
+    otherTab(true);
+    expect(getOnDevice().on).toBe(false);
+    sessionStore.getState().setRecorder('idle');
+    expect(getOnDevice().on).toBe(true);
+    otherTab(false);
+    expect(getOnDevice().on).toBe(true);
+  });
+
   it('takes every task, and gives back the earlier setup when it goes off', () => {
     useEngineSettings.getState().setChoice(mixed);
     saveOnDevice({ on: true, captions: 'nano' });

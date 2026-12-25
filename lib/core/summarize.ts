@@ -45,7 +45,10 @@ export interface SummaryRun {
 
 export interface SummaryOptions {
   signal?: AbortSignal;
-  /** Splits the transcript into smaller parts than usual, for a model with less room. */
+  /**
+   * Splits the transcript into smaller parts than usual, for a model with less room. Their
+   * summaries are then merged two at a time until they fit too.
+   */
   chunkChars?: number;
   /** Called after a long transcript's parts are summarized, before the merge starts. */
   onPartsDone?: (count: number, ms: number) => void;
@@ -84,7 +87,7 @@ export async function startSummary(
   } else {
     const t0 = performance.now();
     // A few parts at a time, keeping their order.
-    const partSummaries = await mapLimit(chunks, PART_CONCURRENCY, (chunk, i) =>
+    let partSummaries = await mapLimit(chunks, PART_CONCURRENCY, (chunk, i) =>
       complete(
         chat,
         buildSummarizeMessages(input, chunk, { index: i, total: chunks.length }),
@@ -92,6 +95,14 @@ export async function startSummary(
       ),
     );
     onPartsDone?.(chunks.length, Math.round(performance.now() - t0));
+    while (chunkChars && partSummaries.length > 2 && partSummaries.join('').length > chunkChars) {
+      const pairs = Array.from({ length: Math.ceil(partSummaries.length / 2) }, (_, i) =>
+        partSummaries.slice(i * 2, i * 2 + 2),
+      );
+      partSummaries = await mapLimit(pairs, PART_CONCURRENCY, async (pair) =>
+        pair.length === 1 ? pair[0] : complete(chat, buildMergeMessages(input, pair), signal),
+      );
+    }
     messages = buildMergeMessages(input, partSummaries);
   }
 

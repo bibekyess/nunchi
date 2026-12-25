@@ -478,7 +478,7 @@ describe('PipelineQueue', () => {
     for (const id of dropped) {
       expect(state().byId[id]).toMatchObject({
         status: 'error',
-        error: 'Dropped: too many clips waiting for the network',
+        error: 'Dropped: too many lines were waiting',
       });
     }
     const sent = transcribe.mock.calls.map((call) => (call as unknown[])[0]);

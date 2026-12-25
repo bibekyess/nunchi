@@ -161,6 +161,14 @@ it('adds the glossary terms said in a line, in either language', () => {
   const [en] = translationMessages('Jimin will do it.', 'en', glossary);
   expect(en.content).toContain('Jimin translates to 지민');
   expect(translationMessages('네.', 'ko', glossary)[0].content).not.toContain('Reference');
+
+  const ai = [{ id: '1', term: 'AI', translation: '인공지능' }];
+  const mentioned = (text: string, from: 'ko' | 'en') =>
+    translationMessages(text, from, ai)[0].content.includes('Reference');
+  expect(mentioned('He said that again.', 'en')).toBe(false);
+  expect(mentioned('Is it ai? AIs differ.', 'en')).toBe(true);
+  expect(mentioned('AI가 합니다.', 'ko')).toBe(true);
+  expect(mentioned('인공지능이 합니다.', 'ko')).toBe(true);
 });
 
 it('limits a translation by the length of its line', () => {

@@ -6,6 +6,10 @@ import type { GlossaryEntry, Lang, Session, TranslationMode, Utterance } from '@
 
 export type RecorderState = 'idle' | 'starting' | 'listening' | 'paused' | 'error';
 
+/** Listening, about to, or paused. */
+export const isRecording = ({ recorder }: { recorder: RecorderState }) =>
+  recorder !== 'idle' && recorder !== 'error';
+
 /**
  * Why the session isn't being saved on this device: storage couldn't be opened at all
  * (`unavailable`), or writes are failing and being retried (`failing`).

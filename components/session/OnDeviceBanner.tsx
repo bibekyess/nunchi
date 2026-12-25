@@ -4,6 +4,7 @@ import { CircleAlert, Download, Loader2 } from 'lucide-react';
 import { useEffect } from 'react';
 import { downloadBytes } from '@/lib/device/models';
 import { ensureModels, loadModels, useDeviceModels } from '@/lib/device/runtime';
+import { MAX_PENDING_CLIPS } from '@/lib/pipeline/queue';
 import { useOnDevice } from '@/lib/settings/on-device';
 import { useModelsSaved } from '../on-device-hooks';
 import { Button } from '../ui';
@@ -26,7 +27,7 @@ export function OnDeviceBanner() {
       <Banner tone="neutral" role="note" icon={<Loader2 className="animate-spin" />}>
         <span className="tabular-nums">
           Loading the on-device models, {models.percent}%. You can start now; lines appear when
-          they&apos;re ready.
+          they&apos;re ready, but only the latest {MAX_PENDING_CLIPS} are kept until then.
         </span>
       </Banner>
     );

@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { readJson, writeJson } from '@/lib/browser/storage';
 import type { CaptionModel } from '@/lib/device/models';
+import { isRecording, sessionStore } from '@/lib/session/store';
 
 export const ON_DEVICE_KEY = 'nunchi.onDevice';
 
@@ -30,11 +31,17 @@ export function saveOnDevice(settings: OnDeviceSettings) {
 }
 
 // Another tab changed it. Only switching on is followed: a tab that is listening on the device
-// must never start sending audio to a server because of a click somewhere else.
+// must never start sending audio to a server because of a click somewhere else. A tab that is
+// recording follows once it stops, as its own switch is locked too: its models may not be there yet.
 if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key !== ON_DEVICE_KEY) return;
+  const follow = () => {
     const saved = load();
     if (saved.on) useOnDevice.setState(saved);
+  };
+  window.addEventListener('storage', (e) => {
+    if (e.key === ON_DEVICE_KEY && !isRecording(sessionStore.getState())) follow();
+  });
+  sessionStore.subscribe((now, before) => {
+    if (isRecording(before) && !isRecording(now)) follow();
   });
 }

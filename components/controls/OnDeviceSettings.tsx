@@ -3,7 +3,7 @@
 import { downloadBytes, type CaptionModel } from '@/lib/device/models';
 import { removeModels, useDeviceModels, type DeviceModels } from '@/lib/device/runtime';
 import { isPhoneOrTablet } from '@/lib/device/support';
-import { useSessionStore } from '@/lib/session/store';
+import { isRecording, useSessionStore } from '@/lib/session/store';
 import { useOnDevice, type OnDeviceSettings as Settings } from '@/lib/settings/on-device';
 import { useDeviceSupport, useModelsSaved } from '../on-device-hooks';
 import { Button, cx, SegmentedControl, Switch } from '../ui';
@@ -29,7 +29,7 @@ export function OnDeviceSettings(props: Props) {
 
 function OnDeviceSwitch({ value, onChange }: Props) {
   const support = useDeviceSupport();
-  const busy = useSessionStore((s) => s.recorder !== 'idle' && s.recorder !== 'error');
+  const busy = useSessionStore(isRecording);
   const description = busy
     ? BUSY
     : support && !support.ok

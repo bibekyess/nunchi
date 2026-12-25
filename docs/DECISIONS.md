@@ -10,7 +10,7 @@ Step 1 of `OMNI-PLAN.md`: captions, translation and summary from models in the b
   Server or Custom setup back exactly. While it's on, `getEngineChoice()` says `device` for
   everything; nothing else in the pipeline knows about the switch.
 - **Never a server.** Missing or broken models fail with a message. The switch is locked while
-  listening, and another tab can turn it on for this one but not off.
+  listening, and another tab can turn it on for this one (once this one stops recording) but not off.
 - **Downloads only on a click.** Saved models load by themselves when a session opens.
 - **One GPU, one job at a time:** captions, then translation, then summary
   (`lib/util/priority-queue.ts`). A running job isn't interrupted for a caption, so a summary asks

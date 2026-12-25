@@ -102,7 +102,11 @@ export function loadModels(captions: CaptionModel): Promise<void> {
           99,
           Math.floor((data.loadedBytes / downloadBytes(captions)) * 100),
         );
-        setState({ state: 'loading', percent });
+        const shown = useDeviceModels.getState();
+        // Progress comes with every chunk; only a new percentage is worth a render.
+        if (shown.state !== 'loading' || shown.percent !== percent) {
+          setState({ state: 'loading', percent });
+        }
       } else if (data.type === 'ready') {
         setState({ state: 'ready' });
         resolve();
@@ -136,7 +140,8 @@ export function unloadModels() {
 export async function removeModels() {
   unloadModels();
   await deleteModels();
-  setState({ state: 'off' }); // again: whoever looks for the files must look after they are gone
+  // Again: a waiting line may have started loading, and whoever looks for the files must look now.
+  unloadModels();
 }
 
 /**

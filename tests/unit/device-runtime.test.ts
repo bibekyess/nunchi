@@ -8,8 +8,16 @@ const storage = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/device/storage', () => storage);
 
-const { ensureModels, generate, loadModels, PRIORITY, transcribe, unloadModels, useDeviceModels } =
-  await import('@/lib/device/runtime');
+const {
+  ensureModels,
+  generate,
+  loadModels,
+  PRIORITY,
+  removeModels,
+  transcribe,
+  unloadModels,
+  useDeviceModels,
+} = await import('@/lib/device/runtime');
 const { saveOnDevice } = await import('@/lib/settings/on-device');
 
 /** Stands in for the worker; tests answer its requests by hand. */
@@ -73,6 +81,33 @@ it('reports loading, then ready, and starts one worker however often it is asked
   worker.emit({ type: 'ready' });
   await first;
   expect(useDeviceModels.getState()).toEqual({ state: 'ready' });
+});
+
+it('reports progress once per percent', async () => {
+  void loadModels('nano');
+  await flush();
+  const changed = vi.fn();
+  const stop = useDeviceModels.subscribe(changed);
+  for (const loadedBytes of [1, 2, 3, 20_000_000]) {
+    FakeWorker.all[0].emit({ type: 'progress', loadedBytes });
+  }
+  stop();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it('deleting the models leaves nothing loading, even with jobs waiting', async () => {
+  await loaded();
+  const settled = Promise.allSettled([transcribe(clip), transcribe(clip)]);
+  await flush();
+  storage.deleteModels.mockImplementationOnce(async () => {
+    await flush(); // the waiting job looks before the files are gone
+    storage.areModelsSaved.mockResolvedValue(false);
+    return true;
+  });
+  await removeModels();
+  await settled;
+  expect(FakeWorker.all.every((w) => w.terminated)).toBe(true);
+  expect(useDeviceModels.getState()).toEqual({ state: 'off' });
 });
 
 it('loads saved models for a job, but never downloads for one', async () => {

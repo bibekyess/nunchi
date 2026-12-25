@@ -13,9 +13,18 @@ const PROMPT: Record<DeviceLang, string> = {
   en: `Translate the following text into Korean, using polite business Korean (합니다체). ${ONLY}`,
 };
 
+/** Whether `text` has `term`, but not inside a longer Latin word ("AI" in "said"); "AI가" counts. */
+function mentions(text: string, term: string): boolean {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const latin = '[\\p{Script=Latin}\\d]';
+  const start = new RegExp(`^${latin}`, 'u').test(term) ? `(?<!${latin})` : '';
+  const end = new RegExp(`${latin}$`, 'u').test(term) ? `s?(?!${latin})` : '';
+  return new RegExp(start + escaped + end, 'iu').test(text);
+}
+
 /** Glossary terms said in this line, in the card's wording. Either side may be the one spoken. */
 function terminology(text: string, glossary: GlossaryEntry[]): string {
-  const said = (term: string) => text.toLowerCase().includes(term.toLowerCase());
+  const said = (term: string) => mentions(text, term);
   const lines = glossary.flatMap(({ term, translation }) => {
     if (!term || !translation) return [];
     if (said(term)) return [`${term} translates to ${translation}`];

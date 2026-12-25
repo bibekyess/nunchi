@@ -180,7 +180,7 @@ retries"_). If both layers retried, one failure could become 3 × 3 = 9 requests
 Offline, clips accumulate in memory. At 16 kHz, 50 clips of a few seconds each are roughly
 15 MB (`MAX_PENDING_CLIPS`, `queue.ts:15`). Past the cap, `evictOldClips` (`queue.ts:156`)
 drops the oldest: its audio is released, **its job is aborted**, and its line shows
-"Dropped: too many clips waiting for the network".
+"Dropped: too many lines were waiting".
 
 Two details from the hardening pass (DECISIONS.md 2026-10-17, "Dropped clips are really
 dropped"):

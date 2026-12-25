@@ -195,7 +195,7 @@ export class PipelineQueue {
       this.jobs.delete(oldest);
       this.patch(oldest, {
         status: 'error',
-        error: 'Dropped: too many clips waiting for the network',
+        error: 'Dropped: too many lines were waiting',
       });
     }
   }
