@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 
 // Runs against the app server that has no upstreams (see playwright.config.ts): everything
 // must go from the browser straight to the mock, used here as a custom endpoint.
-const APP = 'http://localhost:3101';
+const APP = `http://localhost:${process.env.E2E_CUSTOM_PORT ?? '3101'}`;
 const MOCK = `http://localhost:${process.env.E2E_MOCK_PORT ?? '8788'}/v1`;
 
 async function pickCustom(dialog: Locator, task: string) {

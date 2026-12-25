@@ -1,5 +1,6 @@
 import type { EngineChoice } from './engines/ids';
 import type { Lang } from './languages';
+import type { SummaryOptions } from './summary-options';
 
 export type { Lang };
 
@@ -44,8 +45,12 @@ export interface Session {
   meetingContext?: string;
   summary?: string; // markdown
   summaryLang?: Lang; // language the summary is written in
+  /** How to write the summary; absent until chosen or first generated. */
+  summaryOptions?: SummaryOptions;
   /** Engines in use when listening last started (absent on sessions from before engines). */
   engines?: EngineChoice;
+  /** Some of it was processed on the device. Never cleared: going live asks first. */
+  usedDevice?: boolean;
 }
 
 export interface GlossaryEntry {

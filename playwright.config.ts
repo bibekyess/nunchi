@@ -3,10 +3,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Smoke test: real Chromium with a fake microphone playing tests/fixtures/speech-en.wav,
 // against the production build and the mock upstreams. Run `pnpm build` first.
-const PORT = 3100;
+const PORT = process.env.E2E_PORT ?? '3100';
 // A second app server with no upstreams at all, for custom-endpoint mode (custom-endpoint.spec.ts).
-const CUSTOM_PORT = 3101;
-// Override when 8788 is taken on this machine.
+// Its port is read by the spec too.
+const CUSTOM_PORT = process.env.E2E_CUSTOM_PORT ?? '3101';
+// All three ports can be overridden when they are taken on this machine.
 const MOCK_PORT = process.env.E2E_MOCK_PORT ?? '8788';
 
 export default defineConfig({

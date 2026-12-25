@@ -13,6 +13,11 @@ export interface ChatOptions {
   temperature: number;
   maxTokens: number;
   signal?: AbortSignal;
+  /**
+   * Let the model reason first (Qwen on vLLM). `maxTokens` must leave room for it, and models
+   * that can't switch it on ignore this. The reasoning itself is never part of the output.
+   */
+  thinking?: boolean;
   /** Overrides the model's default request timeout. */
   timeoutMs?: number;
 }

@@ -12,8 +12,14 @@ import type { ChatMessage, ChatModel, ChatStream } from './models';
 
 export const SUMMARY_TOKENS = 1500;
 export const PART_TOKENS = 800;
+/** Detailed minutes, or instructions that may ask for more, get twice the room. */
+const ROOMY = 2;
+/** Added to a summary's tokens when the model thinks first: reasoning counts towards them. */
+export const THINKING_TOKENS = 6000;
 /** Summaries are long generations; the default model timeout is meant for translations. */
 export const SUMMARY_TIMEOUT_MS = 180_000;
+/** Longest wait for a summary's first words when the model thinks first. */
+export const THINKING_FIRST_PIECE_MS = 600_000;
 /**
  * Most transcript text (originals plus translations) the server summarizes in one request.
  * A two-hour meeting is about 1,500 lines and 180,000 characters; this allows about three
@@ -43,13 +49,15 @@ export interface SummaryRun {
   abort(): void;
 }
 
-export interface SummaryOptions {
+export interface SummaryRunOptions {
   signal?: AbortSignal;
   /**
    * Splits the transcript into smaller parts than usual, for a model with less room. Their
    * summaries are then merged two at a time until they fit too.
    */
   chunkChars?: number;
+  /** Think before writing the final summary (never for the parts of a long transcript). */
+  thinking?: boolean;
   /** Called after a long transcript's parts are summarized, before the merge starts. */
   onPartsDone?: (count: number, ms: number) => void;
 }
@@ -59,10 +67,15 @@ function stripAll(text: string): string {
   return (stripper.push(text) + stripper.flush()).trim();
 }
 
-async function complete(chat: ChatModel, messages: ChatMessage[], signal?: AbortSignal) {
+async function complete(
+  chat: ChatModel,
+  messages: ChatMessage[],
+  maxTokens: number,
+  signal?: AbortSignal,
+) {
   const content = await chat.complete(messages, {
     temperature: 0.2,
-    maxTokens: PART_TOKENS,
+    maxTokens,
     signal,
     timeoutMs: SUMMARY_TIMEOUT_MS,
   });
@@ -78,9 +91,12 @@ export async function startSummary(
   chat: ChatModel,
   input: SummarizePromptInput,
   lines: string[],
-  { signal, chunkChars, onPartsDone }: SummaryOptions = {},
+  { signal, chunkChars, thinking = false, onPartsDone }: SummaryRunOptions = {},
 ): Promise<SummaryRun> {
   const chunks = chunkLines(lines, chunkChars);
+  // A model that needs smaller parts has no room for longer answers either.
+  const roomy = !chunkChars && (input.style === 'detailed' || !!input.instructions?.trim());
+  const scale = roomy ? ROOMY : 1;
   let messages: ChatMessage[];
   if (chunks.length === 1) {
     messages = buildSummarizeMessages(input, chunks[0]);
@@ -91,6 +107,7 @@ export async function startSummary(
       complete(
         chat,
         buildSummarizeMessages(input, chunk, { index: i, total: chunks.length }),
+        PART_TOKENS * scale,
         signal,
       ),
     );
@@ -100,7 +117,9 @@ export async function startSummary(
         partSummaries.slice(i * 2, i * 2 + 2),
       );
       partSummaries = await mapLimit(pairs, PART_CONCURRENCY, async (pair) =>
-        pair.length === 1 ? pair[0] : complete(chat, buildMergeMessages(input, pair), signal),
+        pair.length === 1
+          ? pair[0]
+          : complete(chat, buildMergeMessages(input, pair, false), PART_TOKENS, signal),
       );
     }
     messages = buildMergeMessages(input, partSummaries);
@@ -108,7 +127,8 @@ export async function startSummary(
 
   const upstream: ChatStream = await chat.stream(messages, {
     temperature: 0.2,
-    maxTokens: SUMMARY_TOKENS,
+    maxTokens: SUMMARY_TOKENS * scale + (thinking ? THINKING_TOKENS : 0),
+    thinking,
     signal,
     timeoutMs: SUMMARY_TIMEOUT_MS,
   });

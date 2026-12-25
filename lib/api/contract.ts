@@ -11,6 +11,7 @@ import {
   meetingContextSchema,
   translationContextSchema,
 } from '@/lib/api/schemas';
+import { SUMMARY_INSTRUCTIONS_MAX, SUMMARY_STYLES } from '@/lib/summary-options';
 import type { TranscriptionResult } from '@/lib/types';
 
 export const API_PATHS = {
@@ -62,6 +63,9 @@ export const summarizeBodySchema = z.object({
   glossary: glossarySchema,
   meetingContext: meetingContextSchema,
   outputLang: langSchema,
+  style: z.enum(SUMMARY_STYLES).optional(),
+  instructions: z.string().max(SUMMARY_INSTRUCTIONS_MAX).optional(),
+  thinking: z.boolean().optional(),
 }) satisfies z.ZodType<SummarizeRequest>;
 
 /** The passcode, exchanged at /api/unlock for a token the browser keeps instead. */

@@ -24,6 +24,9 @@ export const DEFAULT_STREAM_IDLE_MS = 30_000;
 export const VLLM_NO_THINKING: Record<string, unknown> = {
   chat_template_kwargs: { enable_thinking: false },
 };
+const VLLM_THINKING: Record<string, unknown> = {
+  chat_template_kwargs: { enable_thinking: true },
+};
 
 export interface OpenAICompatibleConfig {
   /** e.g. `http://localhost:11434/v1`; trailing slashes are ignored. */
@@ -158,8 +161,49 @@ export async function* parseSse(body: ReadableStream<Uint8Array>): AsyncGenerato
 }
 
 interface ChatChunk {
-  choices?: { delta?: { content?: string | null } }[];
+  choices?: {
+    delta?: {
+      content?: string | null;
+      /** Reasoning split off by vLLM's reasoning parser (the name depends on its version). */
+      reasoning?: string | null;
+      reasoning_content?: string | null;
+    };
+    finish_reason?: string | null;
+  }[];
   error?: unknown;
+}
+
+/**
+ * Finds where the answer starts when a model was asked to think. Servers differ: some send the
+ * reasoning in its own field, some inline as `<think>…</think>`, and some chat templates open
+ * the block inside the prompt, so only `</think>` ever arrives. Text is therefore held until
+ * one of these is recognized. If none is, a finished text was a plain answer, while one cut off
+ * by the token limit can only be unfinished reasoning, which must not pass for the answer.
+ */
+class ThinkingGate {
+  private open = false;
+  private held = '';
+
+  /** Takes a delta; returns the text safe to pass on (inline blocks are stripped later). */
+  push(content: string, reasoning: boolean): string {
+    if (this.open) return content;
+    this.held += content;
+    const close = this.held.indexOf('</think>');
+    let out: string;
+    if (close !== -1) out = this.held.slice(close + '</think>'.length);
+    else if (reasoning) out = this.held;
+    else return '';
+    this.open = true;
+    this.held = '';
+    return out;
+  }
+
+  /** Text still held when the stream ends. */
+  end(finishReason: string | null): string {
+    return finishReason === 'length' || this.held.trimStart().startsWith('<think>')
+      ? ''
+      : this.held;
+  }
 }
 
 interface ChatCompletion {
@@ -320,6 +364,7 @@ export function createOpenAICompatible(config: OpenAICompatibleConfig): OpenAICo
       max_tokens: opts.maxTokens,
       ...(stream ? { stream: true } : {}),
       ...config.extraBody,
+      ...(opts.thinking ? VLLM_THINKING : {}),
     });
   }
 
@@ -356,6 +401,8 @@ export function createOpenAICompatible(config: OpenAICompatibleConfig): OpenAICo
       return {
         async *[Symbol.asyncIterator]() {
           if (!body) return;
+          const gate = opts.thinking ? new ThinkingGate() : null;
+          let finishReason: string | null = null;
           try {
             for await (const payload of events(body)) {
               let chunk: ChatChunk;
@@ -373,9 +420,16 @@ export function createOpenAICompatible(config: OpenAICompatibleConfig): OpenAICo
                   engine,
                 );
               }
-              const content = chunk.choices?.[0]?.delta?.content;
+              const choice = chunk.choices?.[0];
+              const delta = choice?.delta;
+              finishReason = choice?.finish_reason ?? finishReason;
+              const content = gate
+                ? gate.push(delta?.content ?? '', !!(delta?.reasoning || delta?.reasoning_content))
+                : delta?.content;
               if (content) yield content;
             }
+            const rest = gate?.end(finishReason);
+            if (rest) yield rest;
           } catch (err) {
             if (err instanceof EngineError || opts.signal?.aborted || isAbortError(err)) throw err;
             throw new EndpointError(

@@ -1,16 +1,16 @@
 // Review finding L: summary generation, including a request superseded or cancelled while the
 // engine is still working.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SummaryEngine } from '@/lib/engines/types';
+import type { EngineId, SummaryEngine } from '@/lib/engines/types';
 import { EngineError } from '@/lib/errors';
 import { sessionStore } from '@/lib/session/store';
 
-const engine = vi.hoisted(() => ({ summarize: vi.fn() }));
+const engine = vi.hoisted(() => ({ id: 'server' as EngineId, summarize: vi.fn() }));
 
 vi.mock('@/lib/engines/registry', () => ({
   getEngine: () =>
     ({
-      id: 'server',
+      id: engine.id,
       needsNetwork: true,
       status: async () => ({ state: 'ready' }),
       summarize: engine.summarize,
@@ -32,6 +32,7 @@ function deferred<T>() {
 const state = () => sessionStore.getState();
 
 beforeEach(() => {
+  engine.id = 'server';
   engine.summarize.mockReset();
   sessionStore.setState({ session: null, needsAccessToken: false });
   state().startSession(`s${Math.random()}`);
@@ -109,6 +110,21 @@ describe('generateSummary', () => {
     expect(err).toBeInstanceOf(EngineError);
     expect((err as EngineError).message).toBe('The summary came back empty.');
     expect(state().session?.summary).toBeUndefined();
+  });
+
+  it('sends the session options, thinking only to the server engine', async () => {
+    engine.summarize.mockResolvedValue('ok');
+    state().setSummaryOptions({ style: 'brief', instructions: 'Deadlines', thinking: true });
+    await generateSummary('en', new AbortController().signal, vi.fn());
+    expect(engine.summarize.mock.calls[0][0]).toMatchObject({
+      style: 'brief',
+      instructions: 'Deadlines',
+      thinking: true,
+    });
+    engine.id = 'endpoint';
+    await generateSummary('en', new AbortController().signal, vi.fn());
+    expect(engine.summarize.mock.calls[1][0]).toMatchObject({ style: 'brief' });
+    expect(engine.summarize.mock.calls[1][0]).not.toHaveProperty('thinking');
   });
 
   it('asks for the passcode when the server wants it', async () => {

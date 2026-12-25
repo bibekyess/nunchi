@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { MODE_PRESETS } from '@/lib/pipeline/direction';
 import { readJson, writeJson } from '@/lib/browser/storage';
 import { ENGINE_TASKS, type EngineChoice } from '@/lib/engines/types';
+import { saveLastSummaryOptions, type SummaryOptions } from '@/lib/summary-options';
 import type { GlossaryEntry, Lang, Session, TranslationMode, Utterance } from '@/lib/types';
 
 export type RecorderState = 'idle' | 'starting' | 'listening' | 'paused' | 'error';
@@ -46,6 +47,8 @@ export interface SessionState {
   setMode: (mode: TranslationMode) => void;
   setGlossary: (glossary: GlossaryEntry[], meetingContext?: string) => void;
   setSummary: (summary: string | undefined, summaryLang?: Lang) => void;
+  /** Also remembered on this device, for sessions that have no choice of their own. */
+  setSummaryOptions: (options: SummaryOptions) => void;
   setSessionEngines: (engines: EngineChoice) => void;
 
   // Utterances. Every change goes through these two, so it can later be persisted (Phase 3)
@@ -172,13 +175,23 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         : {},
     ),
 
+  setSummaryOptions: (summaryOptions) => {
+    saveLastSummaryOptions(summaryOptions);
+    set((s) => (s.session ? { session: { ...s.session, summaryOptions } } : {}));
+  },
+
   setSessionEngines: (engines) =>
     set((s) => {
       if (!s.session) return {};
       const current = s.session.engines;
       // Unchanged: keep the session object, so nothing is saved again.
       if (current && ENGINE_TASKS.every((t) => current[t] === engines[t])) return {};
-      return { session: { ...s.session, engines: { ...engines } } };
+      const usedDevice =
+        s.session.usedDevice ||
+        ENGINE_TASKS.some((t) => current?.[t] === 'device' || engines[t] === 'device');
+      return {
+        session: { ...s.session, engines: { ...engines }, ...(usedDevice && { usedDevice }) },
+      };
     }),
 
   addUtterance: (u) =>
