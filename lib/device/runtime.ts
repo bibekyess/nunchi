@@ -54,6 +54,8 @@ const queue = new PriorityQueue();
 const failure = (message: string, retryable = false) =>
   new EngineError('unavailable', message, { engine: 'device', retryable });
 
+const TURNED_OFF = 'On-device processing was turned off.';
+
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function stop(runtime: Runtime, err: Error, next: DeviceModels) {
@@ -127,7 +129,7 @@ function onJobEvent(runtime: Runtime, event: JobEvent) {
 
 /** Frees the GPU memory. The files stay saved. */
 export function unloadModels() {
-  if (current) stop(current, failure('On-device processing was turned off.'), { state: 'off' });
+  if (current) stop(current, failure(TURNED_OFF), { state: 'off' });
   else setState({ state: 'off' });
 }
 
@@ -138,12 +140,15 @@ export async function removeModels() {
 }
 
 /**
- * Loads saved models if they aren't loaded yet. Never starts a download, which only a click may do.
+ * Loads saved models if they aren't loaded yet. Never starts a download, which only a click may do,
+ * and never loads them for lines still waiting when On-device was switched off.
  */
 export async function ensureModels(): Promise<Runtime> {
   if (!current) {
     const { captions } = getOnDevice();
-    if (!(await areModelsSaved(captions))) {
+    const saved = await areModelsSaved(captions);
+    if (!current && !getOnDevice().on) throw failure(TURNED_OFF);
+    if (!saved) {
       throw failure("The on-device models aren't downloaded. Get them in Processing settings.");
     }
     if (!current) void loadModels(captions);

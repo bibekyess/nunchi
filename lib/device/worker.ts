@@ -4,6 +4,7 @@ import { loadCohere, type SpeechToText } from './cohere';
 import { loadHyMt3, type TextModel } from './hy-mt3';
 import { MODEL_CACHE, ORT_PATH, type CaptionModel } from './models';
 import type { DeviceEvent, DeviceJob, DeviceRequest } from './protocol';
+import { areModelsSaved, NOT_SAVED } from './storage';
 
 /** Runs the models off the main thread. `runtime.ts` is its only caller. */
 
@@ -32,6 +33,8 @@ async function load(captions: CaptionModel) {
   // One after the other: onnxruntime-web refuses to set up two WebGPU models at once.
   const speech = await loadCohere(captions, onBytes);
   const text = await loadHyMt3(onBytes);
+  // transformers.js only logs a warning when it can't save a file.
+  if (!(await areModelsSaved(captions))) throw new Error(NOT_SAVED);
   // The GPU programs compile on first use, which made the first line take about 10 s.
   await speech.transcribe({
     type: 'transcribe',

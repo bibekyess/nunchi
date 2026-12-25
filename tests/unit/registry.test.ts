@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { serverSpeech, serverSummary, serverTranslate } from '@/lib/engines/server';
 import { buildEngines, ENGINE_LABELS, needsNetwork } from '@/lib/engines/registry';
 import { ENGINE_IDS } from '@/lib/engines/types';
 import { EngineError } from '@/lib/errors';
 import { DEFAULT_ENDPOINTS, DEFAULT_ENGINE_CHOICE } from '@/lib/settings/engine-settings';
+import { DEFAULT_ON_DEVICE, saveOnDevice } from '@/lib/settings/on-device';
+
+afterEach(() => saveOnDevice(DEFAULT_ON_DEVICE));
 
 describe('engine registry', () => {
   it('uses the server engines by default', () => {
@@ -23,6 +26,7 @@ describe('engine registry', () => {
   });
 
   it('never falls back to the server when the on-device models are missing', async () => {
+    saveOnDevice({ on: true, captions: 'nano' });
     const engines = buildEngines(
       { speech: 'device', translate: 'device', summary: 'server' },
       DEFAULT_ENDPOINTS,

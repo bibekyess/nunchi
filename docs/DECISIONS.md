@@ -15,6 +15,8 @@ Step 1 of `OMNI-PLAN.md`: captions, translation and summary from models in the b
 - **One GPU, one job at a time:** captions, then translation, then summary
   (`lib/util/priority-queue.ts`). A running job isn't interrupted for a caption, so a summary asks
   you to pause listening first.
+- **Switching off never moves a waiting line to a server.** Lines heard on the device but not yet
+  translated fail with a message; Retry then uses the engines chosen now.
 - **An error replaces the worker,** since the GPU may be gone; the next line loads it again.
 - **Clips under 4 s in auto mode are heard as Korean and as English,** and the surer transcript
   wins, with a bonus for the language of the line before. On 52 one-second FLEURS clips, half with

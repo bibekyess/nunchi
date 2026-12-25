@@ -128,6 +128,28 @@ describe('PipelineQueue', () => {
     expect(state().byId[id].draft).toBeUndefined();
   });
 
+  it('never sends a line heard on the device to a server after a switch', async () => {
+    const pending = deferred<TranscriptionResult>();
+    const server = makeDeps();
+    const device = makeDeps({ transcribe: () => pending.promise, needsNetwork: false });
+    let onDevice = true;
+    const engines: QueueDeps['engines'] = () => {
+      if (!onDevice) return server.engines();
+      const { speech, translate } = device.engines();
+      return { speech: { ...speech, id: 'device' }, translate: { ...translate, id: 'device' } };
+    };
+    const q = new PipelineQueue({ ...server, engines });
+    q.enqueue(clip());
+    onDevice = false;
+    pending.resolve(tr('안녕하세요.'));
+    await flush();
+    expect(device.translate).toHaveBeenCalledTimes(1);
+    expect(server.translate).not.toHaveBeenCalled();
+    q.enqueue(clip(3000)); // the next line follows the new choice
+    await flush();
+    expect(server.translate).toHaveBeenCalledTimes(1);
+  });
+
   it('drops the draft of a line whose transcription failed', async () => {
     const transcribe = vi.fn(async () => {
       throw new ApiError(400, 'bad_request', 'Bad audio.');

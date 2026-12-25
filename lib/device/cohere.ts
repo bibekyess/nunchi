@@ -3,6 +3,7 @@ import * as ort from 'onnxruntime-web-device/webgpu';
 import { COHERE_END, coherePrompt, topToken } from './cohere-prompt';
 import { CAPTION_MODELS, MODEL_CACHE, type CaptionModel } from './models';
 import type { SpokenLang, TranscribeJob, Transcript } from './protocol';
+import { NOT_SAVED } from './storage';
 
 /** The model accepts 512 positions; a 25 s line needs around 100. */
 const MAX_TOKENS = 448;
@@ -49,8 +50,7 @@ async function modelFile(url: string, onBytes: (loaded: number) => void): Promis
   const bytes = new Uint8Array(await new Response(counted).arrayBuffer());
   const headers = { 'content-length': `${bytes.length}` };
   await cache.put(url, new Response(bytes, { headers })).catch(() => {
-    // Chrome stops saving when only about 4 GB of disk is left, whatever quota it reports.
-    throw new Error("Couldn't save the models. The disk is probably almost full.");
+    throw new Error(NOT_SAVED);
   });
   return bytes;
 }

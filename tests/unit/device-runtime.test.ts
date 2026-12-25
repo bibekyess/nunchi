@@ -10,6 +10,7 @@ vi.mock('@/lib/device/storage', () => storage);
 
 const { ensureModels, generate, loadModels, PRIORITY, transcribe, unloadModels, useDeviceModels } =
   await import('@/lib/device/runtime');
+const { saveOnDevice } = await import('@/lib/settings/on-device');
 
 /** Stands in for the worker; tests answer its requests by hand. */
 class FakeWorker {
@@ -50,6 +51,7 @@ async function loaded() {
 
 beforeEach(() => {
   FakeWorker.all = [];
+  saveOnDevice({ on: true, captions: 'nano' });
   vi.stubGlobal('Worker', FakeWorker);
   storage.areModelsSaved.mockResolvedValue(true);
   storage.prepareStorage.mockResolvedValue(undefined);
@@ -148,6 +150,20 @@ it('fails work in progress when it is turned off', async () => {
   unloadModels();
   await expect(running).rejects.toThrow('turned off');
   expect(worker.terminated).toBe(true);
+  expect(useDeviceModels.getState()).toEqual({ state: 'off' });
+});
+
+it('does not load the models again for jobs still waiting when it is turned off', async () => {
+  await loaded();
+  const jobs = [transcribe(clip), transcribe(clip)];
+  const settled = Promise.allSettled(jobs);
+  await flush();
+  saveOnDevice({ on: false, captions: 'nano' });
+  unloadModels();
+  for (const result of await settled) {
+    expect(result).toMatchObject({ status: 'rejected', reason: { retryable: false } });
+  }
+  expect(FakeWorker.all).toHaveLength(1);
   expect(useDeviceModels.getState()).toEqual({ state: 'off' });
 });
 

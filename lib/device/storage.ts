@@ -1,5 +1,8 @@
 import { downloadBytes, isOutdated, MODEL_CACHE, modelUrls, type CaptionModel } from './models';
 
+/** Chrome stops saving when only about 4 GB of disk is left, whatever quota it reports. */
+export const NOT_SAVED = "Couldn't save the models. The disk is probably almost full.";
+
 /** Why the download won't fit, or null. Files that are already saved don't count against it. */
 export async function storageProblem(needed: number, storage: StorageManager = navigator.storage) {
   const { quota = 0, usage = 0 } = await storage.estimate();
