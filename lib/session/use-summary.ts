@@ -3,6 +3,7 @@ import { getEngine } from '@/lib/engines/registry';
 import { EngineError } from '@/lib/errors';
 import type { Lang } from '@/lib/languages';
 import { sessionStore } from '@/lib/session/store';
+import { loadLastSummaryOptions } from '@/lib/summary-options';
 
 /** Translated lines in speech order, as summary engines expect them. */
 function transcriptLines() {
@@ -35,6 +36,9 @@ export async function generateSummary(
       engine: 'device',
     });
   }
+  const options = session.summaryOptions ?? loadLastSummaryOptions();
+  // Custom servers switch thinking on in different ways, and the on-device model can't.
+  const thinking = options.thinking && engine.id === 'server';
   let text = '';
   try {
     text = await engine.summarize(
@@ -43,6 +47,9 @@ export async function generateSummary(
         glossary: session.glossary,
         meetingContext: session.meetingContext,
         outputLang: lang,
+        style: options.style,
+        instructions: options.instructions,
+        ...(thinking && { thinking }),
       },
       (delta) => {
         if (signal.aborted) return;
@@ -60,9 +67,18 @@ export async function generateSummary(
   }
   if (signal.aborted) return false;
   if (!text.trim()) {
-    throw new EngineError('upstream', 'The summary came back empty.', { engine: engine.id });
+    throw new EngineError(
+      'upstream',
+      thinking
+        ? 'The summary came back empty. Try again, or turn off Higher quality.'
+        : 'The summary came back empty.',
+      { engine: engine.id },
+    );
   }
   sessionStore.getState().setSummary(text.trim(), lang);
+  // Keep what was used with the session, so it doesn't follow later choices made elsewhere.
+  if (!sessionStore.getState().session?.summaryOptions)
+    sessionStore.getState().setSummaryOptions(options);
   return true;
 }
 

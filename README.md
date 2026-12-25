@@ -32,7 +32,8 @@ The implementation plan lives in the shared plan doc; decisions made while build
   home page lists recent sessions (title, date, listening time, first translated line) with
   rename and delete. A **Summary** tab streams an AI summary (overview, key points, decisions,
   action items, open questions) in Korean or English, rendered as GFM markdown, and saves it
-  with the session. Search, Markdown export, Copy all and the installable PWA were left out
+  with the session. **Summary options** set the style (standard, brief, action items, detailed
+  minutes), your own instructions, and on Server a **Higher quality** mode that thinks first. Search, Markdown export, Copy all and the installable PWA were left out
   on purpose: the goal is following Korean meetings, not archiving or sharing them.
 - **Phases 4–5 (speaker labels, share links, server storage): not planned for now.**
 - **Engines (see [`docs/ENGINES-PLAN.md`](docs/ENGINES-PLAN.md)): Phases 0–2 done.** A
@@ -227,7 +228,9 @@ Processing settings then show Server as not available for that task.
   → streamed `text/plain`. Qwen thinking is disabled via `chat_template_kwargs`, and any
   `<think>` block is stripped anyway. An empty result is retried once at temperature 0.
 - `POST /api/summarize` (JSON: `utterances[{ seq, sourceText, translation? }]` ≤ 5000,
-  `glossary, meetingContext?, outputLang`) → streamed markdown. Transcripts over ~24k
+  `glossary, meetingContext?, outputLang, style?, instructions?, thinking?`) → streamed markdown.
+  `style` is `standard|brief|actions|detailed`, `instructions` ≤ 1000 chars; `thinking` lets Qwen
+  reason before the final answer (never streamed). Transcripts over ~24k
   characters are summarized in parts (two at a time) and the parts merged into one summary.
   Transcripts over 300,000 characters (well past a two-hour meeting) are rejected with `413`.
 

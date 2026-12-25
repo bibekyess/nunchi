@@ -91,9 +91,33 @@ test('live session: speech becomes ordered bilingual blocks', async ({ page }) =
   await expect(summary.getByRole('checkbox')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Regenerate' })).toBeEnabled();
   await page.screenshot({ path: 'test-results/summary.png' });
+
+  // Summary options: saved with the session, and sent with the next summary.
+  await page.getByRole('button', { name: 'Summary options: Standard' }).click();
+  await page.getByText('Brief', { exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Brief' })).toBeChecked();
+  await page.getByLabel(/^Instructions/).fill('List every deadline');
+  await page.getByRole('switch', { name: 'Higher quality' }).click();
+  await page.screenshot({ path: 'test-results/summary-options.png' });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Regenerate to apply them')).toBeVisible();
+  await page.screenshot({ path: 'test-results/summary-changed.png' });
+  const sent = page.waitForRequest('**/api/summarize');
+  await page.getByRole('button', { name: 'Regenerate' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    style: 'brief',
+    instructions: 'List every deadline',
+    thinking: true,
+  });
+  await expect(page.getByRole('button', { name: 'Regenerate' })).toBeEnabled({ timeout: 20_000 });
+  const chosen = page.getByRole('button', {
+    name: 'Summary options: Brief, instructions, higher quality',
+  });
+  await expect(chosen).toBeVisible();
   await page.reload();
   await page.getByRole('tab', { name: 'Summary' }).click();
   await expect(summary.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(chosen).toBeVisible();
   await page.getByRole('tab', { name: 'Transcript' }).click();
   await expect(done.first()).toBeVisible();
 

@@ -10,6 +10,7 @@ import {
   type HealthStatus,
 } from '@/lib/api/contract';
 import { encodeWav } from '@/lib/audio/wav';
+import { THINKING_FIRST_PIECE_MS } from '@/lib/core/summarize';
 import { ACCESS_TOKEN_HEADER, EngineError, type EngineErrorKind } from '@/lib/errors';
 import { readString, writeString } from '@/lib/browser/storage';
 import type { TranscriptionResult } from '@/lib/types';
@@ -285,7 +286,11 @@ async function summarizeStream(
     },
     CALL_TIMEOUT_MS.summarize,
   );
-  return readTextStream(call, onDelta, 'Summary', { signal, firstMs: SUMMARY_FIRST_PIECE_MS });
+  return readTextStream(call, onDelta, 'Summary', {
+    signal,
+    // A little longer than the server's own limit, which should fail first.
+    firstMs: body.thinking ? THINKING_FIRST_PIECE_MS + 30_000 : SUMMARY_FIRST_PIECE_MS,
+  });
 }
 
 /** Health results are shared by the three engines for this long, so one check serves all. */

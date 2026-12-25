@@ -2,6 +2,20 @@
 
 Changes to, or details not covered by, the implementation plan. Newest first.
 
+## 2026-12-26 — Summary options
+
+A style, the reader's own instructions and a "Higher quality" switch, behind one button.
+
+- **Instructions win over the style's format,** never over the output language or "do not invent
+  facts". For a long meeting they go into the parts as well as the merge, or details they ask for
+  would be gone before the merge. Parts of a brief summary are written in the standard format.
+- **Thinking is only for the final answer,** not the parts, and only on the Server engine: custom
+  servers switch it on in different ways. It gets 6,000 more tokens, since reasoning counts.
+- **Reasoning must never pass for the summary.** Servers send it in its own field, in `<think>`
+  tags, or with only the closing tag (the chat template opens the block). Text is held until one
+  of these is recognized; reasoning cut off by the token limit gives an empty summary and a hint.
+- **Kept with the session,** and the last choice is remembered on the device for new ones.
+
 ## 2026-12-24 — The On-device switch
 
 Step 1 of `OMNI-PLAN.md`: captions, translation and summary from models in the browser.
