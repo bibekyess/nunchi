@@ -19,6 +19,7 @@ import { useSummary } from '@/lib/session/use-summary';
 import { useEngineChoice } from '@/lib/settings/use-engine-settings';
 import { loadLastSummaryOptions, type SummaryOptions } from '@/lib/summary-options';
 import { LangFlag } from '../LangFlag';
+import { ShareSummary } from '../live/ShareSummary';
 import { useIsOnDevice } from '../on-device-hooks';
 import { Button, Card, cx, SELECT_PILL } from '../ui';
 import { STYLE_INFO, SummaryOptionsDialog } from './SummaryOptionsDialog';
@@ -150,6 +151,7 @@ export function SummaryPanel() {
             Options changed. Regenerate to apply them.
           </p>
         )}
+        <ShareSummary />
         {phase === 'error' && (
           <div
             role="alert"

@@ -186,7 +186,12 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       const current = s.session.engines;
       // Unchanged: keep the session object, so nothing is saved again.
       if (current && ENGINE_TASKS.every((t) => current[t] === engines[t])) return {};
-      return { session: { ...s.session, engines: { ...engines } } };
+      const usedDevice =
+        s.session.usedDevice ||
+        ENGINE_TASKS.some((t) => current?.[t] === 'device' || engines[t] === 'device');
+      return {
+        session: { ...s.session, engines: { ...engines }, ...(usedDevice && { usedDevice }) },
+      };
     }),
 
   addUtterance: (u) =>

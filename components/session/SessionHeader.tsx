@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { formatElapsed } from '@/lib/display/format';
 import { elapsedMs, useSessionStore } from '@/lib/session/store';
 import { HealthDot } from '../HealthDot';
+import { GoLiveButton } from '../live/GoLiveButton';
 import { Badge } from '../ui';
 import { SessionMenu } from './SessionMenu';
 
@@ -71,6 +72,8 @@ export function SessionHeader() {
       <span className="flex h-11 w-6 items-center justify-center">
         <HealthDot compact />
       </span>
+      {/* On phones it sits beside the tabs, so the title keeps its room. */}
+      <GoLiveButton className="hidden md:block" />
       <SessionMenu />
     </header>
   );

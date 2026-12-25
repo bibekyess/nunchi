@@ -16,6 +16,35 @@ A style, the reader's own instructions and a "Higher quality" switch, behind one
   of these is recognized; reasoning cut off by the token limit gives an empty summary and a hint.
 - **Kept with the session,** and the last choice is remembered on the device for new ones.
 
+## 2026-12-26 — Go live
+
+The host's browser publishes its transcript to the server, and viewers read it from there.
+
+- **In memory, one process** (`lib/server/relay.ts`). No database to run or clean up; a restart is
+  repaired by the host's browser, which has the whole transcript and sends it again.
+- **The code follows from the host key** (a hash), so reopening a link after a restart needs no
+  stored state, and nobody can claim someone else's. Both travel in headers, not URLs.
+- **Ended and stopped are different.** Ended (recording stopped) keeps the link for an hour and can
+  be resumed; Stop sharing deletes at once. Stopped codes are remembered so a forgotten tab can't
+  reopen one, and an unconfirmed stop is retried, even after a reload.
+- **The publisher only watches the session store** (`lib/live/publisher.ts`). Its failures become a
+  phase in the UI and never reach the recorder or the queue.
+- **Whole lines, numbered updates.** Sending a line twice is harmless and a late update is ignored.
+  Viewers always get a full snapshot on connecting, so there is no catch-up protocol.
+- **The schema is the privacy filter:** what isn't in `lib/live/contract.ts` can't reach viewers.
+  Skipped lines lose their text, and error messages are never sent.
+- **On-device needs a second confirmation,** also when the switch is turned on while already live:
+  publishing pauses until the host agrees or stops.
+- **On-device use is remembered for good** (`usedDevice` on the session), so switching to Server
+  later doesn't skip that question.
+- **One tab publishes, and it is the one that records.** A tab that takes over first loads what the
+  other saved, and never removes lines viewers already have.
+- **A minute without recording counts as the end,** so a reload or a mic error starts the hour too.
+- **Viewers reuse the transcript components** by filling the same session store in their own tab;
+  nothing persists it there.
+- **`qrcode-generator`** draws the QR code: small, no dependencies, and long established.
+- **Server-sent events over `fetch`,** since `EventSource` can't send the code as a header.
+
 ## 2026-12-24 — The On-device switch
 
 Step 1 of `OMNI-PLAN.md`: captions, translation and summary from models in the browser.

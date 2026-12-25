@@ -49,6 +49,8 @@ export interface Session {
   summaryOptions?: SummaryOptions;
   /** Engines in use when listening last started (absent on sessions from before engines). */
   engines?: EngineChoice;
+  /** Some of it was processed on the device. Never cleared: going live asks first. */
+  usedDevice?: boolean;
 }
 
 export interface GlossaryEntry {

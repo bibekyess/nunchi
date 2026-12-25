@@ -7,7 +7,7 @@ import type { Lang } from '@/lib/languages';
 import { modeLangs } from '@/lib/pipeline/direction';
 import { selectColumns, useDisplayStore } from '@/lib/display/store';
 import { useSessionStore } from '@/lib/session/store';
-import { useController } from '../session/controller-context';
+import { useOptionalController } from '../session/controller-context';
 import { Button, cx, IconButton } from '../ui';
 import { DraftText } from './DraftText';
 
@@ -87,7 +87,7 @@ export const UtteranceBlock = memo(function UtteranceBlock({
   animate?: boolean;
 }) {
   const u = useSessionStore((s) => s.byId[id]);
-  const controller = useController();
+  const controller = useOptionalController();
   const view = useDisplayStore((s) => s.view);
   const columns = useDisplayStore(selectColumns);
   const mode = useSessionStore((s) => s.session?.mode);
@@ -177,7 +177,7 @@ export const UtteranceBlock = memo(function UtteranceBlock({
           <CircleAlert className="h-4 w-4 shrink-0" aria-hidden />
           <span className="min-w-0">Couldn&apos;t transcribe{u.error ? ` · ${u.error}` : ''}</span>
         </p>
-        {controller.queue.canRetry(id) && (
+        {controller?.queue.canRetry(id) && (
           <IconButton label="Retry" variant="ghost" onClick={() => controller.queue.retry(id)}>
             <RotateCw className="h-4.5 w-4.5" aria-hidden />
           </IconButton>
@@ -240,16 +240,18 @@ export const UtteranceBlock = memo(function UtteranceBlock({
         <div className="mt-1 flex items-center gap-1 text-sm text-danger-ink">
           <CircleAlert className="h-4 w-4 shrink-0" aria-hidden />
           <span>Couldn&apos;t translate</span>
-          <IconButton
-            label="Retry translation"
-            variant="ghost"
-            onClick={(e) => {
-              e.stopPropagation();
-              controller.queue.retry(id);
-            }}
-          >
-            <RotateCw className="h-4.5 w-4.5" aria-hidden />
-          </IconButton>
+          {controller && (
+            <IconButton
+              label="Retry translation"
+              variant="ghost"
+              onClick={(e) => {
+                e.stopPropagation();
+                controller.queue.retry(id);
+              }}
+            >
+              <RotateCw className="h-4.5 w-4.5" aria-hidden />
+            </IconButton>
+          )}
         </div>
       )}
       {selected ? (
