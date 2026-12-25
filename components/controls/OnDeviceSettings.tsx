@@ -39,7 +39,7 @@ function OnDeviceSwitch({ value, onChange }: Props) {
   return (
     <section>
       <Switch
-        label="On-device"
+        label="On-device (experimental)"
         description={description}
         checked={value.on}
         // Turning it off is always possible, even where the models can't run.
