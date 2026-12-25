@@ -44,5 +44,6 @@ next-env.d.ts
 
 # copied from node_modules on postinstall
 /public/vad/
+/public/ort/
 /test-results/
 /playwright-report/

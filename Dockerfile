@@ -16,6 +16,7 @@ RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/public/vad ./public/vad
+COPY --from=deps /app/public/ort ./public/ort
 COPY . .
 RUN pnpm build
 

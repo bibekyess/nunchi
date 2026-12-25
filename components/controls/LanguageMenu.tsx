@@ -1,11 +1,12 @@
 'use client';
 
 import { ArrowLeftRight, ArrowRight, ChevronDown } from 'lucide-react';
-import { SUPPORTED_LANGS } from '@/lib/languages';
+import { isAutoLang, SUPPORTED_LANGS } from '@/lib/languages';
 import { MODE_PRESETS, modeId, modeLangs, type ModePreset } from '@/lib/pipeline/direction';
 import { useSessionStore } from '@/lib/session/store';
 import type { TranslationMode } from '@/lib/types';
 import { LangFlag } from '../LangFlag';
+import { useIsOnDevice } from '../on-device-hooks';
 import { cx, Menu, MenuItem, MenuLabel, MenuSeparator, SELECT_PILL } from '../ui';
 
 /** "한국어 → English" (or ⇄ for auto), in each language's own name. */
@@ -49,16 +50,21 @@ function PresetRow({ preset, current }: { preset: ModePreset; current: string })
 
 /**
  * Translation direction: a "KO → EN" pill (⇄ in auto mode) opening a menu with auto detect on
- * top and every one-way direction below. New directions come from MODE_PRESETS.
+ * top and every one-way direction below. New directions come from MODE_PRESETS; on the device only
+ * those between Korean and English are offered.
  */
 export function LanguageMenu() {
   const mode = useSessionStore((s) => s.session?.mode);
+  const onDevice = useIsOnDevice();
   if (!mode) return null;
   const current = modeId(mode);
   const [from, to] = modeLangs(mode);
   const Arrow = mode.source === 'auto' ? ArrowLeftRight : ArrowRight;
-  const auto = MODE_PRESETS.filter((p) => p.group === 'auto');
-  const oneWay = MODE_PRESETS.filter((p) => p.group === 'one-way');
+  const presets = onDevice
+    ? MODE_PRESETS.filter((p) => modeLangs(p.mode).every(isAutoLang))
+    : MODE_PRESETS;
+  const auto = presets.filter((p) => p.group === 'auto');
+  const oneWay = presets.filter((p) => p.group === 'one-way');
 
   return (
     <Menu

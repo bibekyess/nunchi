@@ -200,7 +200,6 @@ export function endpointSummary(config: EndpointConfig): SummaryEngine {
 export const endpointProvider: EngineProvider = {
   id: 'endpoint',
   label: 'Custom',
-  built: true,
   speech: (endpoints) => endpointSpeech(endpointFor(endpoints, 'speech')),
   translate: (endpoints) => endpointTranslate(endpointFor(endpoints, 'translate')),
   summary: (endpoints) => endpointSummary(endpointFor(endpoints, 'summary')),

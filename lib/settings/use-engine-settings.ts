@@ -12,6 +12,7 @@ import {
   type EngineChoice,
   type EngineSettings,
 } from './engine-settings';
+import { getOnDevice, useOnDevice } from './on-device';
 
 interface EngineSettingsState extends EngineSettings {
   setChoice: (choice: EngineChoice) => void;
@@ -24,10 +25,12 @@ export const useEngineSettings = create<EngineSettingsState>()((set, get) => ({
   setSettings: (settings) => set(saveEngineSettings(settings)),
 }));
 
+const ALL_ON_DEVICE: EngineChoice = { speech: 'device', translate: 'device', summary: 'device' };
+
 const noSubscribe = () => () => {};
 
 /** False during server rendering and hydration, true after. */
-function useHydrated(): boolean {
+export function useHydrated(): boolean {
   return useSyncExternalStore(
     noSubscribe,
     () => true,
@@ -36,13 +39,15 @@ function useHydrated(): boolean {
 }
 
 /**
- * The choice for rendering. Server rendering can't see localStorage, so the default is used
+ * The engines in use, for rendering: the On-device switch wins over the choice per task. Server rendering can't see localStorage, so the default is used
  * until hydration has finished; the saved choice follows right after.
  */
 export function useEngineChoice(): EngineChoice {
   const hydrated = useHydrated();
+  const onDevice = useOnDevice((s) => s.on);
   const choice = useEngineSettings((s) => s.choice);
-  return hydrated ? choice : DEFAULT_ENGINE_CHOICE;
+  if (!hydrated) return DEFAULT_ENGINE_CHOICE;
+  return onDevice ? ALL_ON_DEVICE : choice;
 }
 
 /** Endpoint configs for rendering, defaults until hydration (see `useEngineChoice`). */
@@ -53,7 +58,8 @@ export function useEndpointSettings(): EndpointSettings {
 }
 
 /** Non-React access for the pipeline. */
-export const getEngineChoice = () => useEngineSettings.getState().choice;
+export const getEngineChoice = () =>
+  getOnDevice().on ? ALL_ON_DEVICE : useEngineSettings.getState().choice;
 export const getEndpointSettings = () => useEngineSettings.getState().endpoints;
 
 // Another tab changed the settings: follow it, so both tabs send work to the same place.

@@ -2,6 +2,52 @@
 
 Changes to, or details not covered by, the implementation plan. Newest first.
 
+## 2026-12-24 — The On-device switch
+
+Step 1 of `OMNI-PLAN.md`: captions, translation and summary from models in the browser.
+
+- **Stored apart from the choice per task** (`nunchi.onDevice`), so turning it off brings the
+  Server or Custom setup back exactly. While it's on, `getEngineChoice()` says `device` for
+  everything; nothing else in the pipeline knows about the switch.
+- **Never a server.** Missing or broken models fail with a message. The switch is locked while
+  listening, and another tab can turn it on for this one (once this one stops recording) but not off.
+- **Downloads only on a click.** Saved models load by themselves when a session opens.
+- **One GPU, one job at a time:** captions, then translation, then summary
+  (`lib/util/priority-queue.ts`). A running job isn't interrupted for a caption, so a summary asks
+  you to pause listening first.
+- **Switching off never moves a waiting line to a server.** Lines heard on the device but not yet
+  translated fail with a message; Retry then uses the engines chosen now.
+- **An error replaces the worker,** since the GPU may be gone; the next line loads it again.
+- **Clips under 4 s in auto mode are heard as Korean and as English,** and the surer transcript
+  wins, with a bonus for the language of the line before. On 52 one-second FLEURS clips, half with
+  talk mixed in, detection got the language right 37 times (its misses were often Japanese). Both
+  languages got 41; with the bonus, 46 when the language stays the same and 34 when it changes. At
+  two seconds: detection 51 of 52, both languages 52. It costs one more decoding, 0.3 to 0.7 s.
+- **Merging a short clip with the line before was worse:** one language took over and the short
+  line went missing. Playing the clip twice in a row didn't help either.
+- **Live drafts and rejoining are off on the device:** drafts would keep the GPU busy, and the model
+  gives no word timings.
+- **The summary uses Hy-MT3 for now.** It is a translation model, so expect poor summaries until a
+  general model replaces it.
+
+## 2026-12-24 — On-device lab (`/lab/omni`)
+
+Step 0 of `OMNI-PLAN.md`: a hidden page that runs captions and translation on the laptop's GPU.
+
+- **Two small models instead of LFM3-Omni:** Cohere Transcribe 2 for captions, Hy-MT3 1.8B for
+  translation. LFM3-1.7B came first, but added notes and changed meanings. LFM3-Omni made about twice the caption errors, and the only engine that ran it fast enough
+  has no licence.
+- **A second onnxruntime-web** (`onnxruntime-web-device`), pinned to the version transformers.js
+  uses, so both models share one copy. Speech detection keeps its own. `postinstall` copies the
+  WebGPU build (27 MB) into `public/ort`, because the security policy blocks loading it from a CDN.
+- **Everything runs in a Web Worker,** created only by "Load models". One line at a time: both
+  models share the GPU.
+- **Nano or the full Transcribe 2** can be chosen for captions. The language is read off the caption, so a
+  line is always translated into the other language, whatever was selected.
+- **Files are pinned to exact revisions** and kept in one browser cache, `nunchi-models`.
+- **Recordings play through the normal speech detector at normal speed,** so lines and queueing are
+  what a real meeting would give. "Copy timings" never includes what was said.
+
 ## 2026-12-23 — Cohere Transcribe on vLLM
 
 Speech to text moves from Whisper (Speaches) to Cohere Transcribe 2.0 on vLLM, following SamuGen's

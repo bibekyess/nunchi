@@ -1,4 +1,4 @@
-import type { Engines, TranslateRequest } from '@/lib/engines/types';
+import type { Engines, TranslateEngine, TranslateRequest } from '@/lib/engines/types';
 import type { Clip } from '@/lib/audio/vad';
 import { EngineError } from '@/lib/errors';
 import { isAutoLang, langName } from '@/lib/languages';
@@ -195,7 +195,7 @@ export class PipelineQueue {
       this.jobs.delete(oldest);
       this.patch(oldest, {
         status: 'error',
-        error: 'Dropped: too many clips waiting for the network',
+        error: 'Dropped: too many lines were waiting',
       });
     }
   }
@@ -247,7 +247,7 @@ export class PipelineQueue {
     };
 
     const { mode, glossary } = state.session;
-    const speech = this.deps.engines().speech;
+    const { speech, translate } = this.deps.engines();
     let result: TranscriptionResult;
     try {
       result = await this.transcribeSlots.run(() =>
@@ -314,7 +314,8 @@ export class PipelineQueue {
       status: 'translating',
       draft: undefined,
     });
-    await this.runTranslate(id);
+    // A line heard on the device stays there, even if On-device was switched off meanwhile.
+    await this.runTranslate(id, speech.id === 'device' ? translate : undefined);
   }
 
   /**
@@ -381,7 +382,7 @@ export class PipelineQueue {
     return rest;
   }
 
-  private async runTranslate(id: string) {
+  private async runTranslate(id: string, translator?: TranslateEngine) {
     const u = this.deps.getState().byId[id];
     const body = u?.sourceText && this.translateBody(u, u.sourceText);
     if (!body) return;
@@ -398,6 +399,7 @@ export class PipelineQueue {
         signal,
         append,
         () => this.patch(id, { translation: '' }), // a retried stream starts over
+        translator,
       );
       if (!signal.aborted) this.patch(id, { status: 'done', translation: text });
     } catch (err) {
@@ -451,8 +453,8 @@ export class PipelineQueue {
     signal: AbortSignal,
     onDelta: (delta: string) => void = () => {},
     onAttempt: () => void = () => {},
+    translator = this.deps.engines().translate,
   ): Promise<string> {
-    const translator = this.deps.engines().translate;
     const streamOnce = (request: TranslateRequest) =>
       this.withRetries(
         translator,

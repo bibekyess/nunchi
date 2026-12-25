@@ -138,6 +138,19 @@ describe('startSummary', () => {
     expect(merge.kind).toBe('stream');
     expect(merge.messages[1].content).toContain('### Part 1\npartial A\n\n### Part 2\npartial B');
   });
+
+  it('keeps every request small for a model with little room, merges included', async () => {
+    const lines = Array.from({ length: 15 }, (_, i) => `[${i}] ${'a'.repeat(5900)}`);
+    const summaries = Array.from({ length: 40 }, (_, i) => `<${i}>${'b'.repeat(2990)}`);
+    const { chat, calls } = fakeChat(['merged'], summaries);
+    const run = await startSummary(chat, input, lines, { chunkChars: 6000 });
+    expect(await collect(run.text)).toBe('merged');
+    // 15 parts, then 15 → 8 → 4 → 2 summaries, then the streamed merge.
+    expect(calls).toHaveLength(15 + 7 + 4 + 2 + 1);
+    for (const { messages } of calls) expect(messages[1].content.length).toBeLessThan(6500);
+    // In order: the last merge has the results of the round before.
+    expect(calls.at(-1)!.messages[1].content).toMatch(/Part 1\n<26>[^]*Part 2\n<27>/);
+  });
 });
 
 describe('transcribeWithFallback', () => {

@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { serverSpeech, serverSummary, serverTranslate } from '@/lib/engines/server';
-import { BUILT_ENGINES, buildEngines, ENGINE_LABELS, needsNetwork } from '@/lib/engines/registry';
+import { buildEngines, ENGINE_LABELS, needsNetwork } from '@/lib/engines/registry';
 import { ENGINE_IDS } from '@/lib/engines/types';
 import { EngineError } from '@/lib/errors';
 import { DEFAULT_ENDPOINTS, DEFAULT_ENGINE_CHOICE } from '@/lib/settings/engine-settings';
+import { DEFAULT_ON_DEVICE, saveOnDevice } from '@/lib/settings/on-device';
+
+afterEach(() => saveOnDevice(DEFAULT_ON_DEVICE));
 
 describe('engine registry', () => {
   it('uses the server engines by default', () => {
@@ -12,7 +15,6 @@ describe('engine registry', () => {
       translate: serverTranslate,
       summary: serverSummary,
     });
-    expect([...BUILT_ENGINES]).toEqual(['server', 'endpoint']);
   });
 
   it('has an engine for every id, tagged with that id', () => {
@@ -23,7 +25,8 @@ describe('engine registry', () => {
     }
   });
 
-  it('never falls back to the server for an engine that is not built yet', async () => {
+  it('never falls back to the server when the on-device models are missing', async () => {
+    saveOnDevice({ on: true, captions: 'nano' });
     const engines = buildEngines(
       { speech: 'device', translate: 'device', summary: 'server' },
       DEFAULT_ENDPOINTS,
@@ -31,7 +34,10 @@ describe('engine registry', () => {
     expect(engines.speech.id).toBe('device');
     expect(engines.translate.id).toBe('device');
     expect(engines.summary).toBe(serverSummary);
-    expect(await engines.speech.status()).toEqual({ state: 'unavailable', reason: 'Coming soon.' });
+    expect(await engines.speech.status()).toEqual({
+      state: 'unavailable',
+      reason: 'Models not downloaded',
+    });
 
     const err = await engines.speech
       .transcribe(new Float32Array(16), { language: 'auto' })
@@ -43,7 +49,7 @@ describe('engine registry', () => {
         { text: 'x', sourceLang: 'ko', targetLang: 'en', context: [], glossary: [] },
         () => {},
       ),
-    ).rejects.toThrow(/This device processing isn't available yet/);
+    ).rejects.toThrow(/models aren't downloaded/);
   });
 
   it('needs the network while any task uses the server', () => {
