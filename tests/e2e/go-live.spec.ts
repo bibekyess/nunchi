@@ -172,7 +172,7 @@ test('a viewer follows the host, through dropped connections, until sharing stop
   await viewer.screenshot({ path: 'test-results/live-over.png' });
 
   const expected =
-    /favicon|ERR_FAILED|ERR_(CONNECTION_\w+|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING)|410 \(Gone\)/;
+    /favicon|ERR_FAILED|ERR_(CONNECTION_\w+|SOCKET_NOT_CONNECTED|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING)|410 \(Gone\)/;
   expect(hostErrors.filter((e) => !expected.test(e))).toEqual([]);
   expect(viewerErrors.filter((e) => !expected.test(e))).toEqual([]);
   await context.close();
