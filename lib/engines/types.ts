@@ -4,6 +4,7 @@
 // everything to the device.
 import type { Lang } from '@/lib/languages';
 import type { EndpointSettings } from '@/lib/settings/engine-settings';
+import type { SummaryStyle } from '@/lib/summary-options';
 import type { GlossaryEntry, TranscriptionResult, TranslationContextItem } from '@/lib/types';
 import type { EngineId } from './ids';
 
@@ -72,6 +73,12 @@ export interface SummarizeRequest {
   glossary: GlossaryEntry[];
   meetingContext?: string;
   outputLang: Lang;
+  /** Standard when absent. */
+  style?: SummaryStyle;
+  /** The reader's own instructions. */
+  instructions?: string;
+  /** Think before writing. Only the server engine acts on it. */
+  thinking?: boolean;
 }
 
 export interface SummaryEngine extends EngineBase {

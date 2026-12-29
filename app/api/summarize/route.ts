@@ -4,6 +4,7 @@ import {
   SUMMARY_MAX_CHARS,
   SUMMARY_TIMEOUT_MS,
   SUMMARY_TOO_LONG_MESSAGE,
+  THINKING_FIRST_PIECE_MS,
   summaryLines,
   transcriptChars,
   type SummaryRun,
@@ -35,7 +36,7 @@ export const POST = withRequestLog('summarize', async (request, log) => {
     const { data, error } = await parseJsonBody(request, summarizeBodySchema, MAX_BODY_BYTES);
     if (error) return error;
 
-    const { utterances, ...input } = data;
+    const { utterances, thinking, ...input } = data;
     if (transcriptChars(utterances) > SUMMARY_MAX_CHARS) {
       return jsonError('payload_too_large', SUMMARY_TOO_LONG_MESSAGE);
     }
@@ -49,6 +50,7 @@ export const POST = withRequestLog('summarize', async (request, log) => {
     try {
       run = await startSummary(serverChat, input, lines, {
         signal: request.signal,
+        thinking,
         onPartsDone: (count, ms) => {
           partCount = count;
           partsMs = ms;
@@ -71,7 +73,7 @@ export const POST = withRequestLog('summarize', async (request, log) => {
       fields: ({ ttftMs }) => ({ partCount, partsMs, openMs, ttftMs, lines: lines.length }),
       okFields: (outChars) => ({ outChars }),
       // The merge prompt is long; its first piece may take the model's whole call timeout.
-      firstMs: SUMMARY_TIMEOUT_MS + 30_000,
+      firstMs: thinking ? THINKING_FIRST_PIECE_MS : SUMMARY_TIMEOUT_MS + 30_000,
     });
   } catch (err) {
     log.done('error');

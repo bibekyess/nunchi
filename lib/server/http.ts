@@ -15,6 +15,9 @@ export type ErrorCode =
   | 'upstream_timeout'
   | 'server_misconfigured'
   | 'not_configured'
+  | 'not_found'
+  | 'gone'
+  | 'busy'
   | 'internal_error';
 
 const STATUS: Record<ErrorCode, number> = {
@@ -25,6 +28,9 @@ const STATUS: Record<ErrorCode, number> = {
   upstream_timeout: 504,
   server_misconfigured: 500,
   not_configured: 503,
+  not_found: 404,
+  gone: 410,
+  busy: 503,
   internal_error: 500,
 };
 

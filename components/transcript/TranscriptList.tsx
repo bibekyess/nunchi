@@ -1,12 +1,12 @@
 'use client';
 
 import { ArrowDown, Mic } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SUPPORTED_LANGS } from '@/lib/languages';
 import { modeLangs } from '@/lib/pipeline/direction';
 import type { TranslationMode } from '@/lib/types';
 import { selectColumns, useDisplayStore } from '@/lib/display/store';
-import { useSessionStore, type RecorderState } from '@/lib/session/store';
+import { useSessionStore } from '@/lib/session/store';
 import { LangFlag } from '../LangFlag';
 import { startOrResume, useController } from '../session/controller-context';
 import { cx } from '../ui';
@@ -16,7 +16,8 @@ import { UtteranceBlock } from './UtteranceBlock';
 /** Within this many px of the bottom counts as "at the bottom". */
 const STICK_THRESHOLD = 80;
 
-export function TranscriptList() {
+/** `empty` replaces the start-listening prompt while there are no lines (the live viewer). */
+export function TranscriptList({ empty }: { empty?: ReactNode }) {
   const ids = useSessionStore((s) => s.ids);
   const visibleCount = useSessionStore(
     (s) => s.ids.filter((id) => s.byId[id].status !== 'skipped').length,
@@ -29,8 +30,6 @@ export function TranscriptList() {
   });
   // The words of the line being spoken right now, before the pause that ends it.
   const liveDraft = useSessionStore((s) => (s.speaking ? s.liveDraft : ''));
-  const recorder = useSessionStore((s) => s.recorder);
-  const controller = useController();
   const textSize = useDisplayStore((s) => s.textSize);
   const columns = useDisplayStore(selectColumns);
 
@@ -81,7 +80,7 @@ export function TranscriptList() {
         data-layout={columns ? 'columns' : 'stacked'}
       >
         {visibleCount === 0 && !liveDraft ? (
-          <EmptyState recorder={recorder} onStart={() => startOrResume(controller, recorder)} />
+          (empty ?? <EmptyState />)
         ) : (
           <div
             className={cx(
@@ -159,7 +158,9 @@ function directionSentence(mode: TranslationMode | undefined): string {
     : `${a} is translated to ${b}.`;
 }
 
-function EmptyState({ recorder, onStart }: { recorder: RecorderState; onStart: () => void }) {
+function EmptyState() {
+  const controller = useController();
+  const recorder = useSessionStore((s) => s.recorder);
   const mode = useSessionStore((s) => s.session?.mode);
   const recording = recorder === 'listening';
   const paused = recorder === 'paused';
@@ -188,7 +189,7 @@ function EmptyState({ recorder, onStart }: { recorder: RecorderState; onStart: (
               there are never two "Start listening" buttons. */}
           <button
             type="button"
-            onClick={onStart}
+            onClick={() => startOrResume(controller, recorder)}
             disabled={recorder === 'starting'}
             aria-hidden
             tabIndex={-1}

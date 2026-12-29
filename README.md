@@ -32,9 +32,12 @@ The implementation plan lives in the shared plan doc; decisions made while build
   home page lists recent sessions (title, date, listening time, first translated line) with
   rename and delete. A **Summary** tab streams an AI summary (overview, key points, decisions,
   action items, open questions) in Korean or English, rendered as GFM markdown, and saves it
-  with the session. Search, Markdown export, Copy all and the installable PWA were left out
+  with the session. **Summary options** set the style (standard, brief, action items, detailed
+  minutes), your own instructions, and on Server a **Higher quality** mode that thinks first. Search, Markdown export, Copy all and the installable PWA were left out
   on purpose: the goal is following Korean meetings, not archiving or sharing them.
-- **Phases 4–5 (speaker labels, share links, server storage): not planned for now.**
+- **Go live: done (verified against mocks in desktop Chromium).** One person records and shares a
+  read-only link or QR code; see [Go live](#go-live).
+- **Speaker labels and server storage: not planned for now.**
 - **Engines (see [`docs/ENGINES-PLAN.md`](docs/ENGINES-PLAN.md)): Phases 0–2 done.** A
   **Processing** dialog (home header and the session ⋯ menu) picks where speech to text,
   translation and summary run: **Server** (this app's upstreams) or **Custom** (your own
@@ -76,7 +79,7 @@ pnpm smoke           # terminal 3
 ```
 
 The browser tests (`pnpm e2e`) start the mock and the built app themselves (set
-`E2E_MOCK_PORT` if 8788 is taken). They cover the live session, the view filter, text size,
+`E2E_MOCK_PORT`, `E2E_PORT` or `E2E_CUSTOM_PORT` if 8788, 3100 or 3101 is taken). They cover the live session, the view filter, text size,
 side-by-side layout, reload recovery, the summary tab, the recent-sessions list, the Processing dialog, a full session in Custom mode against a second app server with no upstreams, and tab-audio capture (Chromium's fake capture UI auto-accepts the share). It uses Playwright's
 Chromium, or the one at `PLAYWRIGHT_CHROMIUM_PATH` if set. The speech fixture is the public-domain
 JFK sample from whisper.cpp.
@@ -130,6 +133,10 @@ server {
         proxy_buffering off; # translations and summaries stream
         proxy_read_timeout 1200s; # long summaries
     }
+    location /live/ {
+        access_log off; # the address is the key to a live transcript
+        proxy_pass http://127.0.0.1:9083;
+    }
     location / {
         proxy_pass http://127.0.0.1:9083;
     }
@@ -155,6 +162,28 @@ Every API response carries an `x-request-id` header, also logged as `rid`: the p
 `X-Request-ID` when it sends one (as in the nginx example above), otherwise a new UUID. This
 server's own credentials (`LLM_HEADER_VALUE`, `LLM_API_KEY`, `SPEACHES_API_KEY`,
 `APP_ACCESS_TOKEN`) are replaced with `[redacted]` in logged upstream errors.
+
+## Go live
+
+In a session, **Go live** gives a link and a QR code. Anyone who opens it reads along without a
+microphone or passcode: the lines as they are spoken, with the host's translation, in their own
+language filter, layout and text size. They don't see the glossary, the meeting context or error
+details, and see the summary only after the host taps **Share summary**.
+
+- **Stopping the recording** ends the session, and the link stays readable for one hour. Listening
+  again within that hour continues on the same link.
+- **Stop sharing** closes the link at once. Deleting the session does the same.
+- If the host's connection drops, recording continues and viewers catch up afterwards. A reload of
+  the host's page, or a restart of the server, continues on the same link.
+- With On-device processing the host must first agree that the text goes through this server.
+
+Transcripts are held in the server's memory only, never on disk. That means the app must run as
+**one server process**: with several, viewers could reach one that doesn't have the session.
+Limits: 20 live sessions, 100 viewers each (300 in total), 12 hours, and about 600,000 characters,
+after which the oldest lines are dropped.
+
+The link is all it takes to read a transcript. The app doesn't log it, but a proxy's access log
+records page addresses, so turn that off for `/live/` (see the nginx example).
 
 ## Use your own server (Custom endpoint)
 
@@ -227,8 +256,15 @@ Processing settings then show Server as not available for that task.
   → streamed `text/plain`. Qwen thinking is disabled via `chat_template_kwargs`, and any
   `<think>` block is stripped anyway. An empty result is retried once at temperature 0.
 - `POST /api/summarize` (JSON: `utterances[{ seq, sourceText, translation? }]` ≤ 5000,
-  `glossary, meetingContext?, outputLang`) → streamed markdown. Transcripts over ~24k
+  `glossary, meetingContext?, outputLang, style?, instructions?, thinking?`) → streamed markdown.
+  `style` is `standard|brief|actions|detailed`, `instructions` ≤ 1000 chars; `thinking` lets Qwen
+  reason before the final answer (never streamed). Transcripts over ~24k
   characters are summarized in parts (two at a time) and the parts merged into one summary.
   Transcripts over 300,000 characters (well past a two-hour meeting) are rejected with `413`.
+- `POST /api/broadcast` (JSON: `{ hostKey? }`) → `{ hostKey, code }`: starts a live session, or
+  reopens one after a restart. `PUT` publishes changes and `DELETE` stops sharing; both take the
+  host key in `x-nunchi-host-key` instead of the passcode.
+- `GET /api/broadcast/watch` with the link's code in `x-nunchi-live-code` → server-sent events: a
+  snapshot, then updates. No passcode. `404` for an unknown code, `410` once it is over.
 
 Request bodies are size-checked before they are read: oversized requests get `413`.

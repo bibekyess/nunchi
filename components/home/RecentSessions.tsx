@@ -10,6 +10,7 @@ import {
   formatElapsed,
   groupByDate,
 } from '@/lib/display/format';
+import { finishPendingStops, stopSharing } from '@/lib/live/host';
 import { Button, Dialog, IconButton, Input } from '../ui';
 import { Logo } from '../Logo';
 
@@ -49,7 +50,12 @@ function EditSessionDialog({
       if (clean && clean !== item.session.title) await renameSession(item.session.id, clean);
     });
   };
-  const remove = () => write(() => deleteSession(item.session.id));
+  const remove = () => {
+    // A deleted session must not stay readable by link. If the server can't be reached, the
+    // next visit to this page tries again.
+    stopSharing(item.session.id).catch(() => {});
+    return write(() => deleteSession(item.session.id));
+  };
 
   return (
     <Dialog
@@ -198,6 +204,7 @@ export function RecentSessions() {
   }, []);
 
   useEffect(load, [load]);
+  useEffect(finishPendingStops, []);
 
   if (failed) {
     return (

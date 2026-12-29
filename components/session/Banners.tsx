@@ -7,6 +7,7 @@ import { useEndpointSettings, useEngineChoice } from '@/lib/settings/use-engine-
 import { useSessionStore, type SaveProblem } from '@/lib/session/store';
 import { PasscodeForm } from '../PasscodeForm';
 import { useIsOnDevice } from '../on-device-hooks';
+import { LiveBanner } from '../live/LiveBanner';
 import { Button } from '../ui';
 import { Banner } from './Banner';
 import { useController } from './controller-context';
@@ -56,6 +57,7 @@ export function Banners() {
   return (
     <>
       {onDevice && <OnDeviceBanner />}
+      <LiveBanner />
       {!online && usesNetwork && (
         <Banner tone="warn" icon={<WifiOff />}>
           <span>Offline. Speech is kept and sent when the connection returns.</span>

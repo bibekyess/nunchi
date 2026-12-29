@@ -41,6 +41,34 @@ describe('summarize prompt', () => {
     expect(system.content).toContain('part 2 of 3');
   });
 
+  it('changes the format with the style, but keeps detail in the parts of a brief one', () => {
+    const brief = { ...input, style: 'brief' as const };
+    expect(buildSummarizeMessages(brief, ['x'])[0].content).not.toContain('## Key points');
+    const [part] = buildSummarizeMessages(brief, ['x'], { index: 0, total: 2 });
+    expect(part.content).toContain('## Key points');
+    expect(buildMergeMessages(brief, ['A', 'B'])[0].content).toContain('3-5 short bullets');
+    expect(buildMergeMessages(brief, ['A', 'B'], false)[0].content).toContain('## Key points');
+    const [detailed] = buildSummarizeMessages({ ...input, style: 'detailed' }, ['x']);
+    expect(detailed.content).toContain('## Discussion');
+  });
+
+  it('puts instructions in every step, under the language and no-invention rules', () => {
+    const asked = { ...input, instructions: ' List every deadline. ' };
+    const prompts = [
+      buildSummarizeMessages(asked, ['x']),
+      buildSummarizeMessages(asked, ['x'], { index: 0, total: 2 }),
+      buildMergeMessages(asked, ['A', 'B']),
+    ].map(([system]) => system.content);
+    for (const system of prompts) {
+      expect(system).toContain('<instructions>\nList every deadline.\n</instructions>');
+      expect(system).toMatch(/write in English and do not invent facts\.$/);
+    }
+    expect(prompts[1]).toContain('for the final summary');
+    expect(
+      buildSummarizeMessages({ ...input, instructions: '  ' }, ['x'])[0].content,
+    ).not.toContain('<instructions>');
+  });
+
   it('merges partial summaries in order', () => {
     const [system, user] = buildMergeMessages({ ...input, glossary: [] }, ['A ', 'B']);
     expect(system.content).toContain('single summary of the whole meeting');
