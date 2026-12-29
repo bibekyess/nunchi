@@ -2,6 +2,26 @@
 
 Changes to, or details not covered by, the implementation plan. Newest first.
 
+## 2026-12-29 — Correcting a misheard line
+
+Tap a line, then Edit, to correct its original text (issue #21). The line is translated again.
+
+- **The original, not the translation.** The original feeds the translation, the next lines'
+  context and the summary, so correcting it fixes all of them.
+- **Your text shows at once** and is kept if the translation fails (Retry translates it). A rejoin
+  does the opposite and waits, because nobody asked for that change.
+- **A rejoin never touches a corrected line,** even one already under way when you save.
+- **Later lines are not translated again,** so text doesn't shift while people read.
+- **In auto mode the direction follows what was typed:** Korean misheard as English turns into a
+  Korean line. A one-way session keeps its direction.
+- **The summary is only marked outdated** (`summaryOutdated` on the session), also when a line was
+  corrected while it was being written. Regenerating is up to the user.
+- **Summaries now include lines without a finished translation,** by their original alone. Before,
+  a line corrected a moment ago would have been missing.
+- **Auto-scroll waits while a line is being edited,** or new lines would push it off the screen.
+- **Keyboard:** Tab reaches the newest line, the arrow keys move between lines, and Enter shows
+  Edit and Copy. Making every line a tab stop would put hundreds before the microphone button.
+
 ## 2026-12-26 — Summary options
 
 A style, the reader's own instructions and a "Higher quality" switch, behind one button.

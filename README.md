@@ -37,6 +37,8 @@ The implementation plan lives in the shared plan doc; decisions made while build
   on purpose: the goal is following Korean meetings, not archiving or sharing them.
 - **Go live: done (verified against mocks in desktop Chromium).** One person records and shares a
   read-only link or QR code; see [Go live](#go-live).
+- **Correcting lines: done (verified against mocks in desktop Chromium).** Tap a line and choose
+  **Edit** to fix what was misheard; it is translated again, and live viewers see the correction.
 - **Speaker labels and server storage: not planned for now.**
 - **Engines (see [`docs/ENGINES-PLAN.md`](docs/ENGINES-PLAN.md)): Phases 0–2 done.** A
   **Processing** dialog (home header and the session ⋯ menu) picks where speech to text,

@@ -106,6 +106,19 @@ test('a viewer follows the host, through dropped connections, until sharing stop
   await expect(viewer.getByRole('button', { name: /listening|Pause|Stop|More/ })).toHaveCount(0);
   await viewer.screenshot({ path: 'test-results/live-viewer.png' });
 
+  // The host corrects a line: viewers see it, but have no way to edit.
+  const hostLine = host.locator('[data-seq="0"]');
+  await hostLine.click();
+  await hostLine.getByRole('button', { name: 'Edit' }).click();
+  await host.getByRole('textbox', { name: /^What was said/ }).fill('지민 님, 안녕하세요.');
+  await host.getByRole('button', { name: 'Save' }).click();
+  await expect(viewer.locator('[data-seq="0"] [data-role="source"]')).toHaveText(
+    '지민 님, 안녕하세요.',
+  );
+  await viewer.locator('[data-seq="0"]').click();
+  await expect(viewer.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+
   // The viewer's own language filter leaves the host's page alone.
   await viewer.getByTestId('view-filter').selectOption('en');
   await expect(lines.first().locator('[data-role="source"]')).toHaveCount(0);

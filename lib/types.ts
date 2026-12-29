@@ -45,6 +45,8 @@ export interface Session {
   meetingContext?: string;
   summary?: string; // markdown
   summaryLang?: Lang; // language the summary is written in
+  /** A line was corrected by hand after the summary was written from it. */
+  summaryOutdated?: boolean;
   /** How to write the summary; absent until chosen or first generated. */
   summaryOptions?: SummaryOptions;
   /** Engines in use when listening last started (absent on sessions from before engines). */

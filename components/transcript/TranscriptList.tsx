@@ -53,19 +53,28 @@ export function TranscriptList({ empty }: { empty?: ReactNode }) {
     setFollowing(atBottom);
   };
 
+  /** Stays at the bottom, unless a line is being edited: then that line stays in view. */
+  const follow = useCallback(() => {
+    if (!followingRef.current || scroller.current?.querySelector('[data-editing]')) return;
+    scrollToBottom();
+  }, [scrollToBottom]);
+
   useLayoutEffect(() => {
-    if (followingRef.current) scrollToBottom();
-  }, [ids.length, lastText, liveDraft, textSize, columns, scrollToBottom]);
+    follow();
+  }, [ids.length, lastText, liveDraft, textSize, columns, follow]);
 
   // Keep following when the scroller's content box resizes: the viewport (mobile keyboard,
   // rotation) or --top-inset growing as a banner appears (more padding, smaller content box).
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => followingRef.current && scrollToBottom());
+    const ro = new ResizeObserver(() => {
+      follow();
+      el.querySelector('[data-editing]')?.scrollIntoView({ block: 'nearest' });
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [scrollToBottom]);
+  }, [follow]);
 
   return (
     <div className="relative min-h-0 flex-1">

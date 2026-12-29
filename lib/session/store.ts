@@ -46,16 +46,22 @@ export interface SessionState {
   setTitle: (title: string) => void;
   setMode: (mode: TranslationMode) => void;
   setGlossary: (glossary: GlossaryEntry[], meetingContext?: string) => void;
-  setSummary: (summary: string | undefined, summaryLang?: Lang) => void;
+  /** `outdated`: a line it was written from has been corrected meanwhile. */
+  setSummary: (summary: string | undefined, summaryLang?: Lang, outdated?: boolean) => void;
   /** Also remembered on this device, for sessions that have no choice of their own. */
   setSummaryOptions: (options: SummaryOptions) => void;
   setSessionEngines: (engines: EngineChoice) => void;
 
-  // Utterances. Every change goes through these two, so it can later be persisted (Phase 3)
+  // Utterances. Every change goes through these, so it can later be persisted (Phase 3)
   // and relayed to share viewers (Phase 5).
   addUtterance: (u: Utterance) => void;
   patchUtterance: (id: string, patch: Partial<Utterance>) => void;
   appendTranslation: (id: string, delta: string) => void;
+  /** A correction by hand: also marks an existing summary as outdated. */
+  editLine: (
+    id: string,
+    patch: Pick<Utterance, 'sourceText'> & Partial<Pick<Utterance, 'sourceLang' | 'targetLang'>>,
+  ) => void;
 
   // Recorder
   setRecorder: (state: RecorderState, error?: { kind: string; message: string } | null) => void;
@@ -162,7 +168,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     set((s) => (s.session ? { session: { ...s.session, glossary, meetingContext } } : {}));
   },
 
-  setSummary: (summary, summaryLang) =>
+  setSummary: (summary, summaryLang, outdated) =>
     set((s) =>
       s.session
         ? {
@@ -170,6 +176,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
               ...s.session,
               summary,
               summaryLang: summaryLang ?? s.session.summaryLang,
+              summaryOutdated: outdated || undefined,
             },
           }
         : {},
@@ -218,6 +225,16 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       if (!current) return {};
       return {
         byId: { ...s.byId, [id]: { ...current, translation: (current.translation ?? '') + delta } },
+      };
+    }),
+
+  editLine: (id, patch) =>
+    set((s) => {
+      const current = s.byId[id];
+      if (!current) return {};
+      return {
+        byId: { ...s.byId, [id]: { ...current, ...patch } },
+        ...(s.session?.summary && { session: { ...s.session, summaryOutdated: true } }),
       };
     }),
 

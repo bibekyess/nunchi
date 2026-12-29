@@ -66,6 +66,28 @@ describe('generateSummary', () => {
     expect(state().session).toMatchObject({ summary: '## 개요\n인사.', summaryLang: 'ko' });
   });
 
+  it('includes a line still being translated, by its original alone', async () => {
+    engine.summarize.mockResolvedValue('ok');
+    state().patchUtterance('a', { status: 'translating', translation: 'Hel' });
+    await generateSummary('en', new AbortController().signal, vi.fn());
+    expect(engine.summarize.mock.calls[0][0].utterances).toEqual([
+      { seq: 0, sourceText: '안녕하세요.', translation: undefined },
+    ]);
+  });
+
+  it('is outdated from the start when a line was corrected while it was written', async () => {
+    const reply = deferred<string>();
+    engine.summarize.mockReturnValueOnce(reply.promise).mockResolvedValueOnce('second');
+    const run = generateSummary('en', new AbortController().signal, vi.fn());
+    state().editLine('a', { sourceText: '지민 님, 안녕하세요.' });
+    reply.resolve('first');
+    await run;
+    expect(state().session).toMatchObject({ summary: 'first', summaryOutdated: true });
+    await generateSummary('en', new AbortController().signal, vi.fn());
+    expect(state().session?.summary).toBe('second');
+    expect(state().session?.summaryOutdated).toBeUndefined();
+  });
+
   it('a superseded request reports and saves nothing, even if its engine keeps going', async () => {
     const old = deferred<string>();
     let oldDelta!: (d: string) => void;

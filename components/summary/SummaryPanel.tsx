@@ -28,6 +28,7 @@ export function SummaryPanel() {
   const summary = useSessionStore((s) => s.session?.summary);
   const savedLang = useSessionStore((s) => s.session?.summaryLang ?? s.session?.mode.target);
   const hasLines = useSessionStore((s) => s.ids.some((id) => s.byId[id].status === 'done'));
+  const transcriptChanged = useSessionStore((s) => Boolean(s.session?.summaryOutdated));
   const { phase, streamed, error, generate } = useSummary();
 
   const [picked, setPicked] = useState<Lang>(savedLang ?? 'en');
@@ -146,9 +147,11 @@ export function SummaryPanel() {
           )}
         </div>
 
-        {outdated && !working && (
+        {(outdated || transcriptChanged) && !working && (
           <p role="status" className="animate-fade-in px-1 text-sm text-ink-muted">
-            Options changed. Regenerate to apply them.
+            {transcriptChanged
+              ? 'Transcript changed. Regenerate to update the summary.'
+              : 'Options changed. Regenerate to apply them.'}
           </p>
         )}
         <ShareSummary />

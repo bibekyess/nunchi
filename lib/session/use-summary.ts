@@ -5,13 +5,26 @@ import type { Lang } from '@/lib/languages';
 import { sessionStore } from '@/lib/session/store';
 import { loadLastSummaryOptions } from '@/lib/summary-options';
 
-/** Translated lines in speech order, as summary engines expect them. */
+/**
+ * Lines in speech order, as summary engines expect them. A line without a finished translation
+ * goes in with its original alone, so one that was just corrected isn't left out.
+ */
 function transcriptLines() {
   const { ids, byId } = sessionStore.getState();
   return ids
     .map((id) => byId[id])
-    .filter((u) => u.status === 'done' && u.sourceText)
-    .map((u) => ({ seq: u.seq, sourceText: u.sourceText!, translation: u.translation }));
+    .filter((u) => u.status !== 'skipped' && u.sourceText)
+    .map((u) => ({
+      seq: u.seq,
+      sourceText: u.sourceText!,
+      translation: u.status === 'done' ? u.translation : undefined,
+    }));
+}
+
+/** Whether a line's original has changed since `lines` were taken. */
+function changedSince(lines: ReturnType<typeof transcriptLines>): boolean {
+  const now = new Map(transcriptLines().map((l) => [l.seq, l.sourceText]));
+  return lines.some((l) => now.get(l.seq) !== l.sourceText);
 }
 
 export type SummaryPhase = 'idle' | 'working' | 'error';
@@ -39,11 +52,12 @@ export async function generateSummary(
   const options = session.summaryOptions ?? loadLastSummaryOptions();
   // Custom servers switch thinking on in different ways, and the on-device model can't.
   const thinking = options.thinking && engine.id === 'server';
+  const utterances = transcriptLines();
   let text = '';
   try {
     text = await engine.summarize(
       {
-        utterances: transcriptLines(),
+        utterances,
         glossary: session.glossary,
         meetingContext: session.meetingContext,
         outputLang: lang,
@@ -75,7 +89,7 @@ export async function generateSummary(
       { engine: engine.id },
     );
   }
-  sessionStore.getState().setSummary(text.trim(), lang);
+  sessionStore.getState().setSummary(text.trim(), lang, changedSince(utterances));
   // Keep what was used with the session, so it doesn't follow later choices made elsewhere.
   if (!sessionStore.getState().session?.summaryOptions)
     sessionStore.getState().setSummaryOptions(options);
