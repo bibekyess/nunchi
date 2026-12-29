@@ -49,7 +49,7 @@ export class PipelineQueue {
   private readonly translations = new Map<string, AbortController>();
   /** The latest line's clip, kept after transcription so the next line can be joined to it. */
   private recent: { id: string; seq: number; clip: Clip } | null = null;
-  /** Lines already rewritten, by a rejoin or by hand; a rejoin leaves them alone. */
+  /** Lines already rewritten by a rejoin; each changes at most once. */
   private readonly revised = new Set<string>();
   private readonly transcribeSlots = new Semaphore(CONCURRENCY);
   private readonly translateSlots = new Semaphore(CONCURRENCY);
@@ -136,7 +136,6 @@ export class PipelineQueue {
     if (this.signal.aborted || !u?.sourceText || !u.sourceLang || !u.targetLang) return;
     if (!sourceText || sourceText === u.sourceText) return;
 
-    this.revised.add(id);
     // In auto mode the language may have been misheard too: follow what was typed.
     const swap = session?.mode.source === 'auto' && detectScript(sourceText) === u.targetLang;
     editLine(id, {
@@ -365,6 +364,7 @@ export class PipelineQueue {
       prev.seq !== seq - 1 ||
       (prev.status !== 'done' && prev.status !== 'translating') ||
       this.revised.has(prev.id) ||
+      prev.editedAt ||
       !shouldRejoin({ text: prev.sourceText, lang: prev.sourceLang, clip: recent.clip }, line)
     ) {
       return undefined;
@@ -397,7 +397,7 @@ export class PipelineQueue {
     if (signal.aborted || doubtful || !result.text || lang !== prev.sourceLang) return undefined;
 
     // Corrected by hand while the audio was transcribed again: the typed text wins.
-    if (this.revised.has(prev.id)) return undefined;
+    if (this.deps.getState().byId[prev.id]?.editedAt) return undefined;
 
     // No word timings, timings that don't fit the text, or a half left empty: keep what was
     // heard rather than hide a line.

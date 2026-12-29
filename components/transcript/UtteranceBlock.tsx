@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react';
-import { visibleParts } from '@/lib/display/view';
+import { visibleParts, type ViewLang } from '@/lib/display/view';
 import type { Lang } from '@/lib/languages';
 import { modeLangs } from '@/lib/pipeline/direction';
 import { selectColumns, useDisplayStore } from '@/lib/display/store';
@@ -102,9 +102,17 @@ function EditButton({ onEdit, hoverOnly }: { onEdit: () => void; hoverOnly?: boo
   );
 }
 
-/** The newest line with text: the one Tab reaches; the arrow keys go on from there. */
-function lastLineId({ ids, byId }: SessionState): string | undefined {
-  return ids.findLast((id) => byId[id].sourceText && byId[id].status !== 'skipped');
+/** Describes the keys of a focused line; the text is in `TranscriptList`. */
+export const LINE_KEYS_ID = 'line-keys';
+
+/** The newest line on screen: the one Tab reaches; the arrow keys go on from there. */
+function lastLineId({ ids, byId }: SessionState, view: ViewLang): string | undefined {
+  return ids.findLast((id) => {
+    const u = byId[id];
+    if (!u.sourceText || u.status === 'skipped') return false;
+    const parts = visibleParts(u, view);
+    return parts.source || parts.translation;
+  });
 }
 
 /** Arrow keys move between lines, so Tab doesn't have to pass through hundreds of them. */
@@ -133,7 +141,7 @@ export const UtteranceBlock = memo(function UtteranceBlock({
   const langs = mode ? modeLangs(mode) : [];
   const [selected, setSelected] = useState(false);
   const [editing, setEditing] = useState(false);
-  const isLast = useSessionStore((s) => lastLineId(s) === id);
+  const isLast = useSessionStore((s) => lastLineId(s, view) === id);
   const block = useRef<HTMLDivElement>(null);
   // The copy row adds height: keep it clear of the dock (the scroller's scroll-padding).
   useEffect(() => {
@@ -280,6 +288,8 @@ export const UtteranceBlock = memo(function UtteranceBlock({
   return (
     <div
       ref={block}
+      role="group"
+      aria-describedby={LINE_KEYS_ID}
       tabIndex={isLast ? 0 : -1}
       onKeyDown={onKeyDown}
       className={cx(

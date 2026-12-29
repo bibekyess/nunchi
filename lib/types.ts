@@ -25,6 +25,8 @@ export interface Utterance {
   translation?: string; // grows while streaming
   status: UtteranceStatus;
   error?: string;
+  /** When the user last corrected `sourceText` by hand (epoch ms). */
+  editedAt?: number;
   speaker?: string; // Phase 4
 }
 
@@ -45,7 +47,7 @@ export interface Session {
   meetingContext?: string;
   summary?: string; // markdown
   summaryLang?: Lang; // language the summary is written in
-  /** A line was corrected by hand after the summary was written from it. */
+  /** The text of a line changed after the summary was written from it. */
   summaryOutdated?: boolean;
   /** How to write the summary; absent until chosen or first generated. */
   summaryOptions?: SummaryOptions;

@@ -46,7 +46,7 @@ export interface SessionState {
   setTitle: (title: string) => void;
   setMode: (mode: TranslationMode) => void;
   setGlossary: (glossary: GlossaryEntry[], meetingContext?: string) => void;
-  /** `outdated`: a line it was written from has been corrected meanwhile. */
+  /** `outdated`: a line it was written from has changed meanwhile. */
   setSummary: (summary: string | undefined, summaryLang?: Lang, outdated?: boolean) => void;
   /** Also remembered on this device, for sessions that have no choice of their own. */
   setSummaryOptions: (options: SummaryOptions) => void;
@@ -233,7 +233,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       const current = s.byId[id];
       if (!current) return {};
       return {
-        byId: { ...s.byId, [id]: { ...current, ...patch } },
+        byId: { ...s.byId, [id]: { ...current, ...patch, editedAt: Date.now() } },
         ...(s.session?.summary && { session: { ...s.session, summaryOutdated: true } }),
       };
     }),

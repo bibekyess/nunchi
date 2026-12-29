@@ -4,6 +4,10 @@ import { EngineError } from '@/lib/errors';
 import type { Lang } from '@/lib/languages';
 import { sessionStore } from '@/lib/session/store';
 import { loadLastSummaryOptions } from '@/lib/summary-options';
+import type { Utterance } from '@/lib/types';
+
+/** Whether a line goes into the summary. */
+export const hasText = (u: Utterance) => u.status !== 'skipped' && Boolean(u.sourceText);
 
 /**
  * Lines in speech order, as summary engines expect them. A line without a finished translation
@@ -13,7 +17,7 @@ function transcriptLines() {
   const { ids, byId } = sessionStore.getState();
   return ids
     .map((id) => byId[id])
-    .filter((u) => u.status !== 'skipped' && u.sourceText)
+    .filter(hasText)
     .map((u) => ({
       seq: u.seq,
       sourceText: u.sourceText!,

@@ -18,7 +18,11 @@ Tap a line, then Edit, to correct its original text (issue #21). The line is tra
   corrected while it was being written. Regenerating is up to the user.
 - **Summaries now include lines without a finished translation,** by their original alone. Before,
   a line corrected a moment ago would have been missing.
-- **Auto-scroll waits while a line is being edited,** or new lines would push it off the screen.
+- **Auto-scroll waits while a line is being edited,** or new lines would push it away.
+  "Latest" shows meanwhile, and tapping it follows new lines again, even with the editor open.
+- **Two tabs:** a line keeps when it was corrected (`editedAt`), so a tab that takes over publishing
+  picks up the newer correction. One made in the tab that isn't publishing reaches viewers only
+  after such a takeover.
 - **Keyboard:** Tab reaches the newest line, the arrow keys move between lines, and Enter shows
   Edit and Copy. Making every line a tab stop would put hundreds before the microphone button.
 

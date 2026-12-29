@@ -54,15 +54,24 @@ async function publisherLock(
   });
 }
 
-/** Adds lines another tab saved. Never removes any, nor replaces a finished one. */
-async function mergeSaved(sessionId: string): Promise<void> {
+/**
+ * Adds lines another tab saved, and corrections made there. Never removes a line, nor replaces a
+ * finished one otherwise.
+ */
+export async function mergeSaved(sessionId: string): Promise<void> {
   const saved = await loadSession(sessionId);
   const state = sessionStore.getState();
   if (!saved || state.session?.id !== sessionId) return;
   for (const line of saved.utterances.map(recoverUtterance)) {
     const mine = state.byId[line.id];
-    if (!mine) state.addUtterance(line);
-    else if (line.status === 'done' && mine.status === 'error') state.patchUtterance(line.id, line);
+    if (!mine) {
+      state.addUtterance(line);
+      continue;
+    }
+    const corrected = (line.editedAt ?? 0) > (mine.editedAt ?? 0);
+    const recovered =
+      line.status === 'done' && mine.status === 'error' && line.editedAt === mine.editedAt;
+    if (corrected || recovered) state.patchUtterance(line.id, line);
   }
 }
 

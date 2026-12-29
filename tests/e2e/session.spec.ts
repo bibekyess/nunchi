@@ -212,6 +212,33 @@ test('a misheard line can be corrected, while listening and after a reload', asy
   await expect(page.getByText('Transcript changed')).toHaveCount(0);
 });
 
+test('new lines are followed again after leaving an open editor with "Latest"', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New session' }).click();
+  await page.setViewportSize({ width: 412, height: 480 }); // a few lines fill it
+  await page.getByRole('button', { name: 'Start listening' }).click();
+  const line = page.locator('[data-seq="0"]');
+  await expect(line).toBeVisible({ timeout: 45_000 });
+  await line.click();
+  await line.getByRole('button', { name: 'Edit' }).click();
+  const field = page.getByRole('textbox', { name: /^What was said/ });
+
+  // The editor holds its place while lines arrive below it.
+  const latest = page.getByRole('button', { name: 'Jump to latest' });
+  await expect(latest).toBeVisible({ timeout: 45_000 });
+  await expect(field).toBeInViewport();
+
+  await latest.click();
+  await expect(latest).toBeHidden();
+  const done = page.locator('[data-status="done"]');
+  const before = await done.count();
+  await expect.poll(() => done.count(), { timeout: 45_000 }).toBeGreaterThan(before + 1);
+  await expect(done.last()).toBeInViewport();
+  await expect(latest).toBeHidden();
+});
+
 test('the empty-state microphone starts listening too', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Servers ready')).toBeVisible();
