@@ -11,7 +11,7 @@ import { LangFlag } from '../LangFlag';
 import { startOrResume, useController } from '../session/controller-context';
 import { cx } from '../ui';
 import { DraftText } from './DraftText';
-import { UtteranceBlock } from './UtteranceBlock';
+import { LINE_KEYS_ID, UtteranceBlock } from './UtteranceBlock';
 
 /** Within this many px of the bottom counts as "at the bottom". */
 const STICK_THRESHOLD = 80;
@@ -45,34 +45,56 @@ export function TranscriptList({ empty }: { empty?: ReactNode }) {
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   }, []);
 
-  const onScroll = () => {
+  /** Works out from the scroll position whether we are at the bottom. */
+  const updateFollowing = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_THRESHOLD;
     followingRef.current = atBottom;
     setFollowing(atBottom);
-  };
+  }, []);
+
+  /** The open editor the user left behind with "Latest". */
+  const leftEditor = useRef<Element | null>(null);
+
+  /**
+   * Stays at the bottom, unless a line is being edited: scrolling would push it away. The lines
+   * arriving below then count as scrolled away from, so "Latest" shows, and tapping it wins.
+   */
+  const follow = useCallback(() => {
+    if (!followingRef.current) return;
+    const editor = scroller.current?.querySelector('[data-editing]');
+    if (editor && editor !== leftEditor.current) updateFollowing();
+    else scrollToBottom();
+  }, [scrollToBottom, updateFollowing]);
 
   useLayoutEffect(() => {
-    if (followingRef.current) scrollToBottom();
-  }, [ids.length, lastText, liveDraft, textSize, columns, scrollToBottom]);
+    follow();
+  }, [ids.length, lastText, liveDraft, textSize, columns, follow]);
 
   // Keep following when the scroller's content box resizes: the viewport (mobile keyboard,
   // rotation) or --top-inset growing as a banner appears (more padding, smaller content box).
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => followingRef.current && scrollToBottom());
+    const ro = new ResizeObserver(() => {
+      follow();
+      // The keyboard opened over the line being edited.
+      el.querySelector('[data-editing]:focus-within')?.scrollIntoView({ block: 'nearest' });
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [scrollToBottom]);
+  }, [follow]);
 
   return (
     <div className="relative min-h-0 flex-1">
+      <p id={LINE_KEYS_ID} hidden>
+        Enter shows the actions. The up and down arrows move between lines.
+      </p>
       {/* Padded by the floating chrome's height, so lines scroll under the glass. */}
       <div
         ref={scroller}
-        onScroll={onScroll}
+        onScroll={updateFollowing}
         className="h-full overflow-y-auto overscroll-contain px-2 scroll-pt-[var(--top-inset)] scroll-pb-[var(--bottom-inset)] pt-[var(--top-inset)] pb-[var(--bottom-inset)] md:px-3"
         aria-live="polite"
         aria-relevant="additions"
@@ -99,6 +121,7 @@ export function TranscriptList({ empty }: { empty?: ReactNode }) {
       <button
         type="button"
         onClick={() => {
+          leftEditor.current = scroller.current?.querySelector('[data-editing]') ?? null;
           followingRef.current = true;
           setFollowing(true);
           scrollToBottom(true);

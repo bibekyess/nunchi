@@ -667,5 +667,138 @@ describe('PipelineQueue', () => {
         ['done', 'petal for checkup'],
       ]);
     });
+
+    it('leaves a line alone that was corrected during the re-transcription', async () => {
+      const again = deferred<TranscriptionResult>();
+      const transcribe = vi
+        .fn()
+        .mockResolvedValueOnce(tr('I went to hoss', 'en'))
+        .mockResolvedValueOnce(tr('petal for checkup', 'en'))
+        .mockImplementationOnce(() => again.promise);
+      const q = new PipelineQueue(makeDeps({ transcribe, translate }));
+      const first = q.enqueue(clip(1000, 0));
+      await flush();
+      q.enqueue(clip(1000, 1000));
+      await flush();
+      expect(transcribe).toHaveBeenCalledTimes(3);
+      q.edit(first, 'I went to the hospital');
+      again.resolve(joined());
+      for (let i = 0; i < 5; i++) await flush();
+      expect(ordered().map((u) => [u.sourceText, u.translation])).toEqual([
+        ['I went to the hospital', 'T(I went to the hospital)'],
+        ['petal for checkup', 'T(petal for checkup)'],
+      ]);
+    });
+
+    it('does not start on a line that was already corrected', async () => {
+      const transcribe = vi
+        .fn()
+        .mockResolvedValueOnce(tr('I went to hoss', 'en'))
+        .mockResolvedValueOnce(tr('petal for checkup', 'en'));
+      const q = new PipelineQueue(makeDeps({ transcribe, translate }));
+      const first = q.enqueue(clip(1000, 0));
+      await flush();
+      q.edit(first, 'I went to hosp');
+      await flush();
+      q.enqueue(clip(1000, 1000));
+      for (let i = 0; i < 5; i++) await flush();
+      expect(transcribe).toHaveBeenCalledTimes(2);
+      expect(ordered()[0].sourceText).toBe('I went to hosp');
+    });
+  });
+
+  describe('correcting a line by hand', () => {
+    it('shows the new text at once and translates only that line again', async () => {
+      const pending = deferred<string>();
+      const translate = vi.fn<Translate>(async () => 'Hello.');
+      const q = new PipelineQueue(makeDeps({ translate }));
+      const a = q.enqueue(clip());
+      const b = q.enqueue(clip());
+      await flush();
+      const later = state().byId[b];
+      translate.mockClear();
+      translate.mockImplementationOnce(() => pending.promise);
+
+      q.edit(a, '  지민 님,\n안녕하세요. ');
+      expect(state().byId[a]).toMatchObject({
+        sourceText: '지민 님, 안녕하세요.',
+        translation: '',
+        status: 'translating',
+      });
+      pending.resolve('Hello, Jimin.');
+      await flush();
+      expect(state().byId[a]).toMatchObject({ status: 'done', translation: 'Hello, Jimin.' });
+      expect(translate).toHaveBeenCalledTimes(1);
+      expect(state().byId[b]).toBe(later);
+    });
+
+    it('drops a translation of the old text that is still running', async () => {
+      const old = deferred<string>();
+      const translate = vi
+        .fn<Translate>()
+        .mockImplementationOnce(() => old.promise)
+        .mockResolvedValueOnce('New.');
+      const q = new PipelineQueue(makeDeps({ translate }));
+      const id = q.enqueue(clip());
+      await flush();
+      q.edit(id, '새 문장.');
+      await flush();
+      old.resolve(''); // would be tried again as untranslated, clearing the line
+      await flush();
+      expect(state().byId[id]).toMatchObject({ status: 'done', translation: 'New.' });
+    });
+
+    it('keeps the new text when the translation fails, and can retry it', async () => {
+      const translate = vi.fn<Translate>(async () => 'Hello.');
+      const q = new PipelineQueue(makeDeps({ translate }));
+      const id = q.enqueue(clip());
+      await flush();
+      translate.mockRejectedValueOnce(new ApiError(400, 'bad_request', 'No.'));
+      q.edit(id, '새 문장.');
+      await flush();
+      expect(state().byId[id]).toMatchObject({ status: 'error', sourceText: '새 문장.' });
+      q.retry(id);
+      await flush();
+      expect(state().byId[id]).toMatchObject({ status: 'done', sourceText: '새 문장.' });
+      expect(translate.mock.lastCall![0].text).toBe('새 문장.');
+    });
+
+    it('follows the typed language in auto mode, but not in a one-way session', async () => {
+      const q = new PipelineQueue(makeDeps({ transcribe: async () => tr('Annyeong.', 'en') }));
+      const id = q.enqueue(clip());
+      await flush();
+      expect(state().byId[id]).toMatchObject({ sourceLang: 'en', targetLang: 'ko' });
+      q.edit(id, '안녕.');
+      expect(state().byId[id]).toMatchObject({ sourceLang: 'ko', targetLang: 'en' });
+      await flush();
+      state().setMode({ source: 'ko', target: 'en' });
+      q.edit(id, 'Hi there.');
+      expect(state().byId[id]).toMatchObject({ sourceLang: 'ko', targetLang: 'en' });
+    });
+
+    it('ignores blank or unchanged text', async () => {
+      const deps = makeDeps();
+      const q = new PipelineQueue(deps);
+      const id = q.enqueue(clip());
+      await flush();
+      const before = state().byId[id];
+      q.edit(id, '  ');
+      q.edit(id, ' 안녕하세요. ');
+      expect(state().byId[id]).toBe(before);
+      expect(deps.translate).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks an existing summary as outdated', async () => {
+      const q = new PipelineQueue(makeDeps());
+      const id = q.enqueue(clip());
+      await flush();
+      q.edit(id, '하나.');
+      expect(state().session?.summaryOutdated).toBeUndefined(); // nothing to be outdated
+      state().setSummary('Summary', 'en');
+      q.edit(id, '둘.');
+      expect(state().session?.summaryOutdated).toBe(true);
+      state().setSummary('New summary', 'en');
+      expect(state().session?.summaryOutdated).toBeUndefined();
+    });
   });
 });

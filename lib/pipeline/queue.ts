@@ -1,5 +1,6 @@
 import type { Engines, TranslateEngine, TranslateRequest } from '@/lib/engines/types';
 import type { Clip } from '@/lib/audio/vad';
+import { detectScript } from '@/lib/core/detect-script';
 import { EngineError } from '@/lib/errors';
 import { isAutoLang, langName } from '@/lib/languages';
 import type { SessionState } from '@/lib/session/store';
@@ -14,6 +15,8 @@ export const CONCURRENCY = 2;
 export const BACKOFF_MS = [1000, 3000];
 export const CONTEXT_LINES = 5;
 export const MAX_PENDING_CLIPS = 50; // ~15 MB of audio
+/** Longest line that can be typed in: what the translate and summarize routes accept. */
+export const MAX_LINE_CHARS = 2000;
 
 export interface QueueDeps {
   getState: () => SessionState;
@@ -120,6 +123,26 @@ export class PipelineQueue {
     if (!u || u.status !== 'error') return;
     if (this.clips.has(id)) void this.runTranscribe(id);
     else if (u.sourceText && u.sourceLang && u.targetLang) void this.runTranslate(id);
+  }
+
+  /**
+   * Replaces a misheard line's text with what the user typed and translates it again. The new
+   * text shows at once, and is kept if the translation fails. Later lines stay as they are.
+   */
+  edit(id: string, text: string) {
+    const { byId, session, editLine } = this.deps.getState();
+    const u = byId[id];
+    const sourceText = text.replace(/\s+/g, ' ').trim().slice(0, MAX_LINE_CHARS);
+    if (this.signal.aborted || !u?.sourceText || !u.sourceLang || !u.targetLang) return;
+    if (!sourceText || sourceText === u.sourceText) return;
+
+    // In auto mode the language may have been misheard too: follow what was typed.
+    const swap = session?.mode.source === 'auto' && detectScript(sourceText) === u.targetLang;
+    editLine(id, {
+      sourceText,
+      ...(swap && { sourceLang: u.targetLang, targetLang: u.sourceLang }),
+    });
+    void this.runTranslate(id);
   }
 
   retryAllFailed() {
@@ -341,6 +364,7 @@ export class PipelineQueue {
       prev.seq !== seq - 1 ||
       (prev.status !== 'done' && prev.status !== 'translating') ||
       this.revised.has(prev.id) ||
+      prev.editedAt ||
       !shouldRejoin({ text: prev.sourceText, lang: prev.sourceLang, clip: recent.clip }, line)
     ) {
       return undefined;
@@ -372,6 +396,9 @@ export class PipelineQueue {
     const lang = pickDirection(mode, result.language).sourceLang;
     if (signal.aborted || doubtful || !result.text || lang !== prev.sourceLang) return undefined;
 
+    // Corrected by hand while the audio was transcribed again: the typed text wins.
+    if (this.deps.getState().byId[prev.id]?.editedAt) return undefined;
+
     // No word timings, timings that don't fit the text, or a half left empty: keep what was
     // heard rather than hide a line.
     const halves = splitAtBoundary(result.text, result.words, boundaryMs);
@@ -398,7 +425,9 @@ export class PipelineQueue {
         body,
         signal,
         append,
-        () => this.patch(id, { translation: '' }), // a retried stream starts over
+        () => {
+          if (!signal.aborted) this.patch(id, { translation: '' }); // a retried stream starts over
+        },
         translator,
       );
       if (!signal.aborted) this.patch(id, { status: 'done', translation: text });

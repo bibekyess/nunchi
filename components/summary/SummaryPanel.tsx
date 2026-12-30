@@ -15,7 +15,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isAutoLang, isLang, LANG_CODES, SUPPORTED_LANGS, type Lang } from '@/lib/languages';
 import { useSessionStore } from '@/lib/session/store';
-import { useSummary } from '@/lib/session/use-summary';
+import { hasText, useSummary } from '@/lib/session/use-summary';
 import { useEngineChoice } from '@/lib/settings/use-engine-settings';
 import { loadLastSummaryOptions, type SummaryOptions } from '@/lib/summary-options';
 import { LangFlag } from '../LangFlag';
@@ -27,7 +27,8 @@ import { STYLE_INFO, SummaryOptionsDialog } from './SummaryOptionsDialog';
 export function SummaryPanel() {
   const summary = useSessionStore((s) => s.session?.summary);
   const savedLang = useSessionStore((s) => s.session?.summaryLang ?? s.session?.mode.target);
-  const hasLines = useSessionStore((s) => s.ids.some((id) => s.byId[id].status === 'done'));
+  const hasLines = useSessionStore((s) => s.ids.some((id) => hasText(s.byId[id])));
+  const transcriptChanged = useSessionStore((s) => Boolean(s.session?.summaryOutdated));
   const { phase, streamed, error, generate } = useSummary();
 
   const [picked, setPicked] = useState<Lang>(savedLang ?? 'en');
@@ -146,9 +147,11 @@ export function SummaryPanel() {
           )}
         </div>
 
-        {outdated && !working && (
+        {(outdated || transcriptChanged) && !working && (
           <p role="status" className="animate-fade-in px-1 text-sm text-ink-muted">
-            Options changed. Regenerate to apply them.
+            {transcriptChanged
+              ? 'Transcript changed. Regenerate to update the summary.'
+              : 'Options changed. Regenerate to apply them.'}
           </p>
         )}
         <ShareSummary />

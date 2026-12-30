@@ -138,6 +138,107 @@ test('live session: speech becomes ordered bilingual blocks', async ({ page }) =
   expect(consoleErrors.filter((e) => !e.includes('favicon'))).toEqual([]);
 });
 
+test('a misheard line can be corrected, while listening and after a reload', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New session' }).click();
+  await page.getByRole('button', { name: 'Start listening' }).click();
+  const done = page.locator('[data-status="done"]');
+  await expect(done.first()).toBeVisible({ timeout: 45_000 });
+
+  // Touch: tap the line, then Edit. New lines keep arriving meanwhile.
+  const line = page.locator('[data-seq="0"]');
+  await line.click();
+  await line.getByRole('button', { name: 'Edit' }).click();
+  const field = page.getByRole('textbox', { name: 'What was said (Korean)' });
+  await expect(field).toBeFocused();
+  await field.fill('번역 잘 되고 있나요?');
+  const seen = await done.count();
+  await expect.poll(() => done.count(), { timeout: 45_000 }).toBeGreaterThan(seen);
+  await expect(field).toBeInViewport();
+  await expect(field).toHaveValue('번역 잘 되고 있나요?');
+  await page.screenshot({ path: 'test-results/line-edit.png' });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(line.locator('[data-role="source"]')).toHaveText('번역 잘 되고 있나요?');
+  await expect(line.locator('[data-role="translation"]')).toHaveText(
+    'Is the translation working well?',
+  );
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible(); // still listening
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(
+    page.locator('[data-status="transcribing"], [data-status="translating"]'),
+  ).toHaveCount(0, { timeout: 30_000 });
+
+  await page.getByRole('tab', { name: 'Summary' }).click();
+  await page.getByRole('button', { name: 'Generate summary' }).click();
+  await expect(page.getByRole('button', { name: 'Regenerate' })).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByText('Transcript changed')).toHaveCount(0);
+
+  await page.reload();
+  await expect(line.locator('[data-role="source"]')).toHaveText('번역 잘 되고 있나요?');
+
+  // Keyboard only: arrows between lines, Enter for the actions, Esc to cancel, Enter to save.
+  await done.last().focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(done.last()).not.toBeFocused();
+  await line.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(line.getByRole('button', { name: 'Edit' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await field.fill('nothing');
+  await page.keyboard.press('Escape');
+  await expect(line).toBeFocused();
+  await expect(line.locator('[data-role="source"]')).toHaveText('번역 잘 되고 있나요?');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await field.fill('안녕하세요, 오늘 회의를 시작하겠습니다.');
+  await page.keyboard.press('Enter');
+  await expect(line.locator('[data-role="translation"]')).toHaveText(
+    "Hello, let's start today's meeting.",
+  );
+
+  // The summary says it is behind, also after a reload, until it is regenerated.
+  await page.getByRole('tab', { name: 'Summary' }).click();
+  await expect(page.getByText('Transcript changed')).toBeVisible();
+  await page.screenshot({ path: 'test-results/summary-outdated.png' });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Summary' }).click();
+  await expect(page.getByText('Transcript changed')).toBeVisible();
+  await page.getByRole('button', { name: 'Regenerate' }).click();
+  await expect(page.getByText('Transcript changed')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Regenerate' })).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByText('Transcript changed')).toHaveCount(0);
+});
+
+test('new lines are followed again after leaving an open editor with "Latest"', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New session' }).click();
+  await page.setViewportSize({ width: 412, height: 480 }); // a few lines fill it
+  await page.getByRole('button', { name: 'Start listening' }).click();
+  const line = page.locator('[data-seq="0"]');
+  await expect(line).toBeVisible({ timeout: 45_000 });
+  await line.click();
+  await line.getByRole('button', { name: 'Edit' }).click();
+  const field = page.getByRole('textbox', { name: /^What was said/ });
+
+  // The editor holds its place while lines arrive below it.
+  const latest = page.getByRole('button', { name: 'Jump to latest' });
+  await expect(latest).toBeVisible({ timeout: 45_000 });
+  await expect(field).toBeInViewport();
+
+  await latest.click();
+  await expect(latest).toBeHidden();
+  const done = page.locator('[data-status="done"]');
+  const before = await done.count();
+  await expect.poll(() => done.count(), { timeout: 45_000 }).toBeGreaterThan(before + 1);
+  await expect(done.last()).toBeInViewport();
+  await expect(latest).toBeHidden();
+});
+
 test('the empty-state microphone starts listening too', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Servers ready')).toBeVisible();

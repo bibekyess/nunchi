@@ -1,15 +1,24 @@
 'use client';
 
-import { CircleAlert, Check, Copy, RotateCw } from 'lucide-react';
-import { memo, useEffect, useRef, useState, type AnimationEvent, type MouseEvent } from 'react';
-import { visibleParts } from '@/lib/display/view';
+import { CircleAlert, Check, Copy, Pencil, RotateCw } from 'lucide-react';
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type AnimationEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
+import { visibleParts, type ViewLang } from '@/lib/display/view';
 import type { Lang } from '@/lib/languages';
 import { modeLangs } from '@/lib/pipeline/direction';
 import { selectColumns, useDisplayStore } from '@/lib/display/store';
-import { useSessionStore } from '@/lib/session/store';
+import { useSessionStore, type SessionState } from '@/lib/session/store';
 import { useOptionalController } from '../session/controller-context';
 import { Button, cx, IconButton } from '../ui';
 import { DraftText } from './DraftText';
+import { LineEditor } from './LineEditor';
 
 /** Placeholder width grows with clip length so it hints at how much was said. */
 function placeholderWidth(durationMs: number) {
@@ -74,6 +83,44 @@ function CopyButton({
   );
 }
 
+function EditButton({ onEdit, hoverOnly }: { onEdit: () => void; hoverOnly?: boolean }) {
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={(e) => {
+        e.stopPropagation();
+        onEdit();
+      }}
+      className={hoverOnly ? 'shadow-md!' : undefined}
+      tabIndex={hoverOnly ? -1 : undefined}
+      aria-hidden={hoverOnly || undefined}
+    >
+      <Pencil className="h-4 w-4 text-ink-muted" aria-hidden />
+      Edit
+    </Button>
+  );
+}
+
+/** Describes the keys of a focused line; the text is in `TranscriptList`. */
+export const LINE_KEYS_ID = 'line-keys';
+
+/** The newest line on screen: the one Tab reaches; the arrow keys go on from there. */
+function lastLineId({ ids, byId }: SessionState, view: ViewLang): string | undefined {
+  return ids.findLast((id) => {
+    const u = byId[id];
+    if (!u.sourceText || u.status === 'skipped') return false;
+    const parts = visibleParts(u, view);
+    return parts.source || parts.translation;
+  });
+}
+
+/** Arrow keys move between lines, so Tab doesn't have to pass through hundreds of them. */
+function focusNeighbor(line: HTMLElement, step: 1 | -1) {
+  const lines = [...(line.parentElement?.querySelectorAll<HTMLElement>('[data-seq]') ?? [])];
+  lines[lines.indexOf(line) + step]?.focus();
+}
+
 /**
  * `animate`: the line is new in this view, so it slides in once. Hydrated lines (hundreds on
  * a reopened session) don't. The entrance class is dropped when it ends, so showing the tab
@@ -93,6 +140,8 @@ export const UtteranceBlock = memo(function UtteranceBlock({
   const mode = useSessionStore((s) => s.session?.mode);
   const langs = mode ? modeLangs(mode) : [];
   const [selected, setSelected] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const isLast = useSessionStore((s) => lastLineId(s, view) === id);
   const block = useRef<HTMLDivElement>(null);
   // The copy row adds height: keep it clear of the dock (the scroller's scroll-padding).
   useEffect(() => {
@@ -186,6 +235,26 @@ export const UtteranceBlock = memo(function UtteranceBlock({
     );
   }
 
+  const edit = () => {
+    setSelected(false);
+    setEditing(true);
+  };
+  if (editing && controller) {
+    return (
+      <LineEditor
+        text={u.sourceText ?? ''}
+        lang={u.sourceLang}
+        translation={u.translation}
+        onSave={(text) => controller.queue.edit(id, text)}
+        onClose={() => {
+          setEditing(false);
+          // Back to the line, for the keyboard, once it has replaced the editor.
+          requestAnimationFrame(() => block.current?.focus({ preventScroll: true }));
+        }}
+      />
+    );
+  }
+
   const parts = visibleParts(u, view);
   if (!parts.source && !parts.translation) return null;
   // Until the translation is finished the line reads as provisional: a shade lighter, then it
@@ -207,9 +276,22 @@ export const UtteranceBlock = memo(function UtteranceBlock({
   );
   const copyText = `${u.sourceText ?? ''}\n${u.translation ?? ''}`.trim();
 
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return; // a button inside
+    if (e.key === 'Enter') setSelected((v) => !v);
+    else if (e.key === 'ArrowUp') focusNeighbor(e.currentTarget, -1);
+    else if (e.key === 'ArrowDown') focusNeighbor(e.currentTarget, 1);
+    else return;
+    e.preventDefault();
+  };
+
   return (
     <div
       ref={block}
+      role="group"
+      aria-describedby={LINE_KEYS_ID}
+      tabIndex={isLast ? 0 : -1}
+      onKeyDown={onKeyDown}
       className={cx(
         'group relative rounded-2xl px-3 py-3 transition-colors duration-200 ease-out',
         selected ? 'bg-lavender' : '[@media(hover:hover)]:hover:bg-ink/[0.03]',
@@ -255,16 +337,16 @@ export const UtteranceBlock = memo(function UtteranceBlock({
         </div>
       )}
       {selected ? (
-        <div className="mt-2 flex animate-fade-in justify-end">
+        <div className="mt-2 flex animate-fade-in justify-end gap-2">
+          {controller && <EditButton onEdit={edit} />}
           <CopyButton text={copyText} />
         </div>
       ) : (
-        // Mouse users get the same action on hover, floating so nothing reflows.
-        <CopyButton
-          text={copyText}
-          hoverOnly
-          className="absolute! right-2 bottom-2.5 hidden! opacity-0 shadow-md! transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:inline-flex!"
-        />
+        // Mouse users get the same actions on hover, floating so nothing reflows.
+        <div className="absolute right-2 bottom-2.5 hidden gap-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 [@media(hover:hover)]:flex">
+          {controller && <EditButton onEdit={edit} hoverOnly />}
+          <CopyButton text={copyText} hoverOnly className="shadow-md!" />
+        </div>
       )}
     </div>
   );
