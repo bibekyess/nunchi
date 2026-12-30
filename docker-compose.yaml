@@ -1,7 +1,7 @@
 services:
   nunchi:
     build: .
-    image: nunchi:latest
+    image: nunchi:0.1.1
     container_name: nunchi
     restart: unless-stopped
     # Server-only settings (Speaches, LLM, APP_ACCESS_TOKEN). Copy .env.example to .env.local.
